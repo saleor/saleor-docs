@@ -13,6 +13,7 @@ export default defineMeta({
     "i18n",
     "metadata",
     "prices",
+    "rich-text",
     "search",
     "slug-fields",
     "usage-limits",
