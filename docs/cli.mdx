@@ -4,11 +4,11 @@ slug: cli
 sidebar: {}
 seo:
   title: Saleor CLI
-  description: Create and manage Saleor stores in Saleor Cloud or locally with Docker, connect storefronts and apps, and script it all from a terminal or a coding agent.
+  description: Set up Saleor stores in Saleor Cloud or locally with Docker, keep their configuration as code, and connect storefronts and apps from your terminal.
 lastModified: "2026-12-04"
 ---
 
-The [Saleor CLI](https://github.com/saleor/cli) sets up and manages Saleor stores in Saleor Cloud or locally with Docker, together with the storefronts and apps connected to them. You and your coding agents use the same commands.
+The [Saleor CLI](https://github.com/saleor/cli) sets up and manages Saleor stores, in Saleor Cloud or locally with Docker, together with the storefronts and apps connected to them. This page walks you through getting started and what you can do with it.
 
 ## Install
 
@@ -18,11 +18,45 @@ You need Node.js 22.18 or later.
 npm i -g @saleor/cli
 ```
 
-This installs the `saleor` command. The first time you run `saleor` on its own, it offers to connect to Saleor Cloud, continue locally, or browse the commands. Later runs open a command menu. Add `--help` to any command for details.
+This installs the `saleor` command.
 
-## Log in
+## Get started
 
-Commands that work with Saleor Cloud need a Cloud login. Local stores don't.
+Run `saleor` on its own:
+
+```shell
+saleor
+```
+
+The first time, a short welcome asks where you'd like to start:
+
+- **Use Saleor Cloud** logs you in to your Saleor Cloud account in your browser.
+- **Local / self-hosted** runs stores in Docker on your computer. No login needed.
+- **Browse commands** skips setup and goes straight to the commands.
+
+Next, it offers to install Saleor skills for Claude Code, Codex, or Cursor, in the current project or for all your projects. See [Agents](/developer/ai) for what the skills do. Unless you chose to browse or are already inside a project, it then offers to set up a store where you said it should run. Run `saleor onboard` to go through the welcome again.
+
+Later runs of `saleor` open a menu of commands. Every command also works when you type it, and `--help` after any command explains it. Press Esc at any question to go back a step, and Ctrl+C to exit.
+
+### Create a store
+
+```shell
+saleor init
+```
+
+`init` creates a project folder and its first store. It asks:
+
+1. **Where the store should run**: in Saleor Cloud, or locally in Docker. For Saleor Cloud, it asks for the organization, project, and environment, and creates the project and a sandbox environment if they don't exist. New projects use the free plan.
+2. **What the store should contain**: describe it in plain words for Claude Code or Codex on your computer to draft (without either, answer a few questions), copy another store's configuration, or load Saleor's sample products, orders, and customers.
+3. **Whether to add a storefront** connected to the store, and **an app of your own**.
+
+When the store is ready, `init` prints its Dashboard and API addresses and offers to open the Dashboard. A local store needs Docker with Compose. Its first setup downloads images and can take several minutes, and the CLI prints the admin login.
+
+The project folder holds `saleor.yml`, which names the project's stores, and `config.yml`, the store's configuration.
+
+### Log in
+
+Saleor Cloud commands ask you to log in when they need it. You can also log in up front:
 
 ```shell
 saleor login
@@ -30,115 +64,75 @@ saleor login
 
 `login` opens your browser to approve the login. Pass `--no-browser` to print the link instead. `saleor logout` removes the saved login.
 
-## Create a store
-
-`saleor init` creates a project and its first store, then prints how to reach it. In a terminal, it asks where the store should run and for anything else it needs.
-
-### In Saleor Cloud
-
-```shell
-saleor init --cloud
-```
-
-You can also name the organization, project, and environment up front. `init` creates the project and a sandbox environment, or reuses them if they exist:
-
-```shell
-saleor init --org acme --project my-store --env dev
-```
-
-New projects use the free plan. Manage plans, production environments, and empty projects in the [Cloud Console](/cloud/console).
-
-### Locally with Docker
-
-Install and start Docker with Compose, then run:
-
-```shell
-saleor init --local
-```
-
-No Cloud account is needed. The first setup downloads images and migrates the database, which can take several minutes. When the store is ready, the CLI prints the Dashboard and API addresses and the admin login. Add `--sample-data` to load sample products and orders.
-
-### The project
-
-`init` creates a project folder with:
-
-- `saleor.yml`, which names the project's environments and components;
-- `config.yml`, the store's configuration as code; and
-- `AGENTS.md` and `CLAUDE.md` for coding agents.
-
-Pass `--storefront` to also create a storefront from the [Saleor storefront template](https://github.com/saleor/storefront) connected to the store, or `--app <name>` to start an app from the [Saleor app template](https://github.com/saleor/saleor-app-template).
-
-## Commands
-
-Every command reads as `saleor <noun> <verb> [<env>]`.
-
-| Command                                                       | Does                                                                                                                      |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `init`                                                        | Creates a project and its first store in Saleor Cloud or Docker.                                                          |
-| `env list`, `add`, `start`, `stop`, `remove`                  | Lists every store you can reach, adds one to the project, starts or stops a local store, or deletes a store and its data. |
-| `backup list`, `add`, `remove`, `restore`                     | Backs up and restores a store's data.                                                                                     |
-| `config status`, `diff`, `deploy`, `edit`, `pull`, `validate` | Keeps a store's configuration as code, with the [Saleor Configurator](/developer/tools/configurator) engine.              |
-| `storefront create`, `use`                                    | Creates a storefront from the Saleor template, or points an existing one at another store.                                |
-| `api call`                                                    | Sends a GraphQL request to a store's API and prints the data.                                                             |
-| `app create`, `list`, `add`, `reinstall`, `remove`            | Starts an app from the Saleor app template, or installs and uninstalls apps on a store.                                   |
-| `webhook listen`                                              | Receives a store's webhooks on your computer and can forward them to your app.                                            |
-| `login`, `logout`                                             | Saves or removes the Cloud login.                                                                                         |
-| `onboard`                                                     | Runs the first-run setup again.                                                                                           |
-| `commands`                                                    | Lists every command.                                                                                                      |
-
-Saleor Cloud runs its environments itself, so `env start` and `env stop` apply to local stores only. `env remove` deletes local stores and Cloud sandboxes; production environments can't be deleted through the CLI.
-
 ## Name a store
 
-Commands that act on a store take it as `<env>`, in one of two forms:
+Commands that act on a store take its name after the command: a name from the project's `saleor.yml`, such as `local` or `staging`, or a ref as `saleor env list` prints it, such as `local:<name>` or `cloud:<org>/<env key>`. Inside a project with one store, you can leave the name out.
 
-- A name from the project's `saleor.yml`, such as `local` or `staging`.
-- A ref, as `saleor env list` prints it: `local:<name>` or `cloud:<org>/<env key>`.
+## What you can do
+
+### Run stores locally and in Saleor Cloud
+
+Local stores and Saleor Cloud environments answer the same commands. `env list` shows every store you can reach and its state. `env add` adds another store to the project, such as a Cloud sandbox for staging. `env start` and `env stop` start and stop local stores, and stopping keeps their data. `env remove` deletes a store and its data after you confirm.
 
 ```shell
-saleor env start local
-saleor config deploy staging
-saleor storefront use staging
+saleor env add staging
+```
+
+Saleor Cloud runs its environments itself, so you can't start or stop them, and only sandboxes can be removed. Manage plans and production environments in the [Cloud Console](/cloud/console).
+
+### Back up and restore
+
+`backup add` copies a store's data under a name, and `backup restore` puts it back. Saleor Cloud keeps its environments' backups, and you can restore one environment's backup into another, such as production's into a sandbox. Backups of local stores are kept on your computer and outlive the store.
+
+```shell
+saleor backup add staging --backup before-import
+```
+
+### Keep store configuration as code
+
+`config.yml` describes the store's catalog and settings, and the CLI applies it with the [Saleor Configurator](/developer/tools/configurator) engine. `config diff` shows what a deploy would change, `config deploy` applies it to a store, and `config pull` saves a store's current configuration to the file. With `config edit`, you describe a change in plain words, and Claude Code or Codex drafts it for you to review before it's written.
+
+```shell
+saleor config edit "add a winter collection with jackets and boots"
+```
+
+### Create a storefront
+
+`storefront create` downloads the [Saleor storefront template](https://github.com/saleor/storefront), connects it to a store's API and channel, and installs its dependencies. `storefront use` points it at another store.
+
+```shell
+saleor storefront create local
+```
+
+### Build and install apps
+
+`app create` starts your own app from the [Saleor app template](https://github.com/saleor/saleor-app-template) in the project. `app add` installs an app on a store from its manifest URL, or installs apps from the Saleor App Store on a Cloud store. `app list`, `app reinstall`, and `app remove` manage what's installed.
+
+```shell
+saleor app add staging --manifest https://my-app.example.com/api/manifest
+```
+
+### Query a store's API
+
+`api call` sends a GraphQL request to a store and prints the data.
+
+```shell
 saleor api call local --query '{ shop { name } }'
 ```
 
-Inside a project with one environment, you can leave `<env>` out. `SALEOR_ENV` fills it in every command except `env stop` and `env remove`, which act only on the store you name.
-
-## Scripts and coding agents
-
-Pass `--agent`, short for `--json --no-input`, to get JSON results without prompts. A command that is missing input fails instead of asking. List every command with its flags, environment variables, and error codes:
-
-```shell
-saleor commands --agent
-```
-
-Results go to stdout as `{"ok": true, "data": …}`. Errors are `{"ok": false, "error": {…}}` with a `code`, a `message`, a `suggestion`, and whether a `retry` helps.
-
-| Exit code | Meaning                                                                                 |
-| --------- | --------------------------------------------------------------------------------------- |
-| `0`       | Success.                                                                                |
-| `1`       | Failure. See `error.code`.                                                              |
-| `2`       | The command line must change: an invalid value, a missing target, or an ambiguous name. |
-| `75`      | Started but not finished. Run the same command again to keep waiting.                   |
-| `130`     | Interrupted.                                                                            |
-
-Every command that creates, starts, stops, or removes something takes `--dry-run`, which validates the request and prints the plan without changing anything. Commands that delete data ask for confirmation, even with `--agent`. Pass `--force` to confirm them in scripts.
-
-For unattended Cloud access, set `SALEOR_CLOUD_TOKEN` to a Cloud API token from the [Cloud Console](/cloud/console). It overrides any saved login.
-
-| Variable                       | Sets                                                                             |
-| ------------------------------ | -------------------------------------------------------------------------------- |
-| `SALEOR_CLOUD_TOKEN`           | The Saleor Cloud API token.                                                      |
-| `SALEOR_TOKEN`                 | The token for a store's API, used by `api call`, `webhook listen`, and `config`. |
-| `SALEOR_ENV`                   | The `<env>` a command acts on.                                                   |
-| `SALEOR_ORG`, `SALEOR_PROJECT` | `--org` and `--project` in `init` and `env add`.                                 |
-| `SALEOR_NO_INPUT`              | Never ask questions, like `--no-input`.                                          |
-| `SALEOR_AUTH_CLIENT_ID`        | The OAuth client `login` uses. Defaults to `saleor-cli`.                         |
-| `SALEOR_CONFIG_DIR`            | Where the CLI keeps its state. Defaults to `~/.config/saleor`.                   |
-
 For `api call` and `webhook listen`, the CLI uses `SALEOR_TOKEN`, a token saved for the store, or the store's own sign-in. A local store signs in as the admin the CLI created. For a Cloud store, the CLI uses your Cloud login (or `SALEOR_CLOUD_TOKEN`) to create or reuse an app named `Saleor CLI` on the store, and saves its token. If the store refuses, create an app token in the store's Dashboard under **Apps**.
 
-During onboarding, the CLI can install Saleor skills for Claude Code, Codex, or Cursor. See [Agents](/developer/ai) for the skills and MCP servers.
+### Receive webhooks while you build
+
+`webhook listen` creates a temporary app on a store that subscribes to the events you name, and prints each webhook as it arrives on your computer. Add `--forward-to` to also send each one to your app, signature included. Press Ctrl+C to stop and delete the temporary app. Local stores reach your computer directly; a Cloud store needs a tunnel.
+
+```shell
+saleor webhook listen local --events order_created
+```
+
+## Coding agents and scripts
+
+Pass `--agent` to get JSON results without questions, and run `saleor commands --agent` to list every command with its inputs. For unattended Cloud access, set `SALEOR_CLOUD_TOKEN` to a Cloud API token from the [Cloud Console](/cloud/console). Every command and flag is listed in the [command reference](https://github.com/saleor/cli/blob/main/docs/commands.md).
 
 ## Moving from 1.x
 
