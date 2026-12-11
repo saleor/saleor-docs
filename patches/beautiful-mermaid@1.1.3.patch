@@ -1,0 +1,234 @@
+diff --git a/dist/index.js b/dist/index.js
+index e7e087bcb6f29d0d8f36cd558e0183bc0f162fcb..2bda23a5be50b7bfdd4d47cc8a481bd546b8eba7 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -235,10 +235,12 @@ function getCharWidth(char) {
+   return 1;
+ }
+ function measureTextWidth(text, fontSize, fontWeight) {
+-  const baseRatio = fontWeight >= 600 ? 0.6 : fontWeight >= 500 ? 0.57 : 0.54;
++  // Saleor patch: text is drawn in a monospace font (0.6em advance), not a proportional one.
++  const baseRatio = 0.6;
+   let totalWidth = 0;
+   for (const char of text) {
+-    totalWidth += getCharWidth(char);
++    const code = char.codePointAt(0);
++    totalWidth += isCombiningMark(code) ? 0 : isFullwidth(code) || isEmoji(char) ? 2 : 1;
+   }
+   const minPadding = fontSize * 0.15;
+   return totalWidth * fontSize * baseRatio + minPadding;
+@@ -337,7 +339,8 @@ ${textEl}`;
+ 
+ // src/parser.ts
+ function parseMermaid(text) {
+-  const lines = text.split("\n").map((l) => l.trim()).filter((l) => l.length > 0 && !l.startsWith("%%"));
++  // Saleor patch: Mermaid allows a trailing ";" statement terminator.
++  const lines = text.split("\n").map((l) => l.trim().replace(/;$/, "").trim()).filter((l) => l.length > 0 && !l.startsWith("%%"));
+   if (lines.length === 0) {
+     throw new Error("Empty mermaid diagram");
+   }
+@@ -522,15 +525,14 @@ function parseStateDiagram(lines) {
+       const rawTransitionLabel = transitionMatch[4]?.trim();
+       const edgeLabel = rawTransitionLabel ? normalizeBrTags(rawTransitionLabel) : void 0;
+       if (sourceId === "[*]") {
+-        startCount++;
+-        sourceId = `_start${startCount > 1 ? startCount : ""}`;
++        // Saleor patch: one start per scope, as in Mermaid.
++        sourceId = `_start${compositeStack.length ? `_${compositeStack[compositeStack.length - 1].id}` : ""}`;
+         registerStateNode(graph, compositeStack, { id: sourceId, label: "", shape: "state-start" });
+       } else if (!compositeStateIds.has(sourceId)) {
+         ensureStateNode(graph, compositeStack, sourceId);
+       }
+       if (targetId === "[*]") {
+-        endCount++;
+-        targetId = `_end${endCount > 1 ? endCount : ""}`;
++        targetId = `_end${compositeStack.length ? `_${compositeStack[compositeStack.length - 1].id}` : ""}`;
+         registerStateNode(graph, compositeStack, { id: targetId, label: "", shape: "state-end" });
+       } else if (!compositeStateIds.has(targetId)) {
+         ensureStateNode(graph, compositeStack, targetId);
+@@ -713,6 +715,11 @@ function consumeNode(text, graph, subgraphStack) {
+       id = bareMatch[1];
+       if (!graph.nodes.has(id)) {
+         registerNode(graph, subgraphStack, { id, label: id, shape: "rectangle" });
++      } else {
++        // Saleor patch: a node declared outside any subgraph and listed inside one belongs to it
++        // (Mermaid keeps a node in the first subgraph that claims it).
++        const claimed = (list) => list.some((sg) => sg.nodeIds.includes(id) || claimed(sg.children));
++        if (!claimed(graph.subgraphs) && !claimed(subgraphStack)) trackInSubgraph(subgraphStack, id);
+       }
+       remaining = text.slice(bareMatch[0].length);
+     }
+@@ -6070,7 +6077,8 @@ var DEFAULTS2 = {
+   padding: 40,
+   nodeSpacing: 28,
+   layerSpacing: 48,
+-  mergeEdges: true,
++  // Saleor patch: merged edge buses make it impossible to tell which source feeds which target.
++  mergeEdges: false,
+   thoroughness: 3
+ };
+ function directionToElk(dir) {
+@@ -6960,7 +6968,7 @@ function arrowMarkerDefs() {
+     `  <marker id="arrowhead" markerWidth="${w}" markerHeight="${h}" refX="${refX}" refY="${h / 2}" orient="auto">
+     <polygon points="0 0, ${w} ${h / 2}, 0 ${h}" ${arrowStyle} />
+   </marker>
+-  <marker id="arrowhead-start" markerWidth="${w}" markerHeight="${h}" refX="1" refY="${h / 2}" orient="auto-start-reverse">
++  <marker id="arrowhead-start" markerWidth="${w}" markerHeight="${h}" refX="1" refY="${h / 2}" orient="auto">
+     <polygon points="${w} 0, 0 ${h / 2}, ${w} ${h}" ${arrowStyle} />
+   </marker>`
+   );
+@@ -6975,7 +6983,7 @@ function arrowMarkerDefsForColor(color) {
+   return `  <marker id="arrowhead-${suffix}" markerWidth="${w}" markerHeight="${h}" refX="${refX}" refY="${h / 2}" orient="auto">
+     <polygon points="0 0, ${w} ${h / 2}, 0 ${h}" ${arrowStyle} />
+   </marker>
+-  <marker id="arrowhead-start-${suffix}" markerWidth="${w}" markerHeight="${h}" refX="1" refY="${h / 2}" orient="auto-start-reverse">
++  <marker id="arrowhead-start-${suffix}" markerWidth="${w}" markerHeight="${h}" refX="1" refY="${h / 2}" orient="auto">
+     <polygon points="${w} 0, 0 ${h / 2}, ${w} ${h}" ${arrowStyle} />
+   </marker>`;
+ }
+@@ -7329,18 +7337,34 @@ function layoutSequenceDiagram(diagram, _options = {}) {
+     const textW = estimateTextWidth(a.label, FONT_SIZES.nodeLabel, FONT_WEIGHTS.nodeLabel);
+     return Math.max(textW + SEQ.actorPadX * 2, 80);
+   });
+-  const actorCenterX = [];
+-  let currentX = SEQ.padding + actorWidths[0] / 2;
++  const actorIndex = /* @__PURE__ */ new Map();
+   for (let i = 0; i < diagram.actors.length; i++) {
+-    if (i > 0) {
+-      const minGap = Math.max(SEQ.actorGap, (actorWidths[i - 1] + actorWidths[i]) / 2 + 40);
+-      currentX += minGap;
++    actorIndex.set(diagram.actors[i].id, i);
++  }
++  const gaps = diagram.actors.map(
++    (_, i) => i === 0 ? 0 : Math.max(SEQ.actorGap, (actorWidths[i - 1] + actorWidths[i]) / 2 + 40)
++  );
++  // Saleor patch: widen gaps so message labels fit between the lifelines they span.
++  for (const msg of diagram.messages) {
++    const from = actorIndex.get(msg.from);
++    const to = actorIndex.get(msg.to);
++    if (from === void 0 || to === void 0) continue;
++    const labelW = measureMultilineText(msg.label, FONT_SIZES.edgeLabel, FONT_WEIGHTS.edgeLabel).width;
++    const lo = Math.min(from, to);
++    const hi = from === to ? from + 1 : Math.max(from, to);
++    if (hi >= gaps.length) continue;
++    const need = labelW + (from === to ? 50 : 24);
++    let have = 0;
++    for (let i = lo + 1; i <= hi; i++) have += gaps[i];
++    if (have < need) {
++      for (let i = lo + 1; i <= hi; i++) gaps[i] += (need - have) / (hi - lo);
+     }
+-    actorCenterX.push(currentX);
+   }
+-  const actorIndex = /* @__PURE__ */ new Map();
++  const actorCenterX = [];
++  let currentX = SEQ.padding + actorWidths[0] / 2;
+   for (let i = 0; i < diagram.actors.length; i++) {
+-    actorIndex.set(diagram.actors[i].id, i);
++    currentX += gaps[i];
++    actorCenterX.push(currentX);
+   }
+   const actorY = SEQ.padding;
+   const actors = diagram.actors.map((a, i) => ({
+@@ -7352,7 +7376,8 @@ function layoutSequenceDiagram(diagram, _options = {}) {
+     width: actorWidths[i],
+     height: SEQ.actorHeight
+   }));
+-  let messageY = actorY + SEQ.actorHeight + SEQ.headerGap;
++  // Saleor patch: stick-figure actors print their name below the icon; keep it clear of the first message.
++  let messageY = actorY + SEQ.actorHeight + SEQ.headerGap + (diagram.actors.some((a) => a.type === "actor") ? 18 : 0);
+   const messages = [];
+   const extraSpaceBefore = /* @__PURE__ */ new Map();
+   for (const block of diagram.blocks) {
+@@ -7360,7 +7385,9 @@ function layoutSequenceDiagram(diagram, _options = {}) {
+     extraSpaceBefore.set(block.startIndex, Math.max(prev, SEQ.blockHeaderExtra));
+     for (const div of block.dividers) {
+       const prevDiv = extraSpaceBefore.get(div.index) ?? 0;
+-      extraSpaceBefore.set(div.index, Math.max(prevDiv, SEQ.dividerExtra));
++      // Saleor patch: a labelled divider above a labelled message needs room for both labels.
++      const both = div.label && diagram.messages[div.index]?.label;
++      extraSpaceBefore.set(div.index, Math.max(prevDiv, SEQ.dividerExtra + (both ? 12 : 0)));
+     }
+   }
+   const notesByAfterIndex = /* @__PURE__ */ new Map();
+@@ -7380,6 +7407,8 @@ function layoutSequenceDiagram(diagram, _options = {}) {
+     const isSelf = msg.from === msg.to;
+     const extra = extraSpaceBefore.get(msgIdx) ?? 0;
+     if (extra > 0) messageY += extra;
++    // Saleor patch: multi-line labels sit above their arrow, so give them the extra lines' height.
++    if (!isSelf) messageY += (msg.label.split("\n").length - 1) * FONT_SIZES.edgeLabel * LINE_HEIGHT_RATIO;
+     const x1 = actorCenterX[fromIdx];
+     const x2 = actorCenterX[toIdx];
+     messages.push({
+@@ -7487,7 +7516,15 @@ function layoutSequenceDiagram(diagram, _options = {}) {
+     const minIdx = Math.min(...involvedActors);
+     const maxIdx = Math.max(...involvedActors);
+     const blockLeft = actorCenterX[minIdx] - actorWidths[minIdx] / 2 - SEQ.blockPadX;
+-    const blockRight = actorCenterX[maxIdx] + actorWidths[maxIdx] / 2 + SEQ.blockPadX;
++    let blockRight = actorCenterX[maxIdx] + actorWidths[maxIdx] / 2 + SEQ.blockPadX;
++    // Saleor patch: self-message labels extend right of their lifeline; keep them inside the block.
++    for (let mi = block.startIndex; mi <= block.endIndex; mi++) {
++      const m = diagram.messages[mi];
++      if (m && m.from === m.to) {
++        const labelW = measureMultilineText(m.label, FONT_SIZES.edgeLabel, FONT_WEIGHTS.edgeLabel).width;
++        blockRight = Math.max(blockRight, actorCenterX[actorIndex.get(m.from) ?? 0] + 38 + labelW + SEQ.blockPadX);
++      }
++    }
+     const dividers = block.dividers.map((d) => {
+       const msg = messages[d.index];
+       const msgY = msg?.y ?? messageY;
+@@ -7500,9 +7537,8 @@ function layoutSequenceDiagram(diagram, _options = {}) {
+         const msgLabelW = estimateTextWidth(msg.label, FONT_SIZES.edgeLabel, FONT_WEIGHTS.edgeLabel);
+         const msgLabelLeft = msg.isSelf ? msg.x1 + 36 : (msg.x1 + msg.x2) / 2 - msgLabelW / 2;
+         const msgLabelRight = msgLabelLeft + msgLabelW;
+-        if (divLabelRight > msgLabelLeft && divLabelLeft < msgLabelRight) {
+-          offset = 36;
+-        }
++        // Saleor patch: always clear the message label and arrow below (room is reserved above).
++        offset = 40 + (msg.label.split("\n").length - 1) * FONT_SIZES.edgeLabel * LINE_HEIGHT_RATIO;
+       }
+       return { y: msgY - offset, label: d.label };
+     });
+@@ -7583,12 +7619,13 @@ function renderSequenceSvg(diagram, colors, font = "Inter", transparent = false)
+   parts.push("<defs>");
+   parts.push(arrowMarkerDefs2());
+   parts.push("</defs>");
+-  for (const block of diagram.blocks) {
+-    parts.push(renderBlock(block));
+-  }
++  // Saleor patch: lifelines first, so block label tabs cover the lines passing under them.
+   for (const lifeline of diagram.lifelines) {
+     parts.push(renderLifeline(lifeline));
+   }
++  for (const block of diagram.blocks) {
++    parts.push(renderBlock(block));
++  }
+   for (const activation of diagram.activations) {
+     parts.push(renderActivation(activation));
+   }
+@@ -7698,7 +7735,7 @@ function renderMessage(msg) {
+       "  " + renderMultilineText(
+         msg.label,
+         midX,
+-        msg.y - 10,
++        msg.y - 10 - (msg.label.split("\n").length - 1) / 2 * FONT_SIZES.edgeLabel * LINE_HEIGHT_RATIO,
+         FONT_SIZES.edgeLabel,
+         `font-size="${FONT_SIZES.edgeLabel}" text-anchor="middle" font-weight="${FONT_WEIGHTS.edgeLabel}" fill="var(--_text-muted)"`
+       )
+@@ -7713,12 +7750,14 @@ function renderBlock(block) {
+   parts.push(
+     `<g class="block" data-type="${escapeAttr2(block.type)}"${labelAttr}>`
+   );
+-  parts.push(
+-    `  <rect x="${block.x}" y="${block.y}" width="${block.width}" height="${block.height}" rx="0" ry="0" fill="none" stroke="var(--_node-stroke)" stroke-width="${STROKE_WIDTHS.outerBox}" />`
+-  );
+   const labelText = `${block.type}${block.label ? ` [${block.label}]` : ""}`;
+   const firstLine = labelText.split("\n")[0];
+   const tabWidth = estimateTextWidth(firstLine, FONT_SIZES.edgeLabel, FONT_WEIGHTS.groupHeader) + 16;
++  // Saleor patch: the frame is at least as wide as its label tab.
++  block = { ...block, width: Math.max(block.width, tabWidth) };
++  parts.push(
++    `  <rect x="${block.x}" y="${block.y}" width="${block.width}" height="${block.height}" rx="0" ry="0" fill="none" stroke="var(--_node-stroke)" stroke-width="${STROKE_WIDTHS.outerBox}" />`
++  );
+   const tabHeight = 18;
+   parts.push(
+     `  <rect x="${block.x}" y="${block.y}" width="${tabWidth}" height="${tabHeight}" fill="var(--_group-hdr)" stroke="var(--_node-stroke)" stroke-width="${STROKE_WIDTHS.outerBox}" />`
