@@ -1,7 +1,9 @@
 ---
 import type { ComponentProps } from 'astro/types';
 import RootLayout from 'blume/components/layout/RootLayout.astro';
+import { createIconSprite } from 'blume/components/icon-sprite.ts';
 import { sidebarForTabs, tabsForRoute } from './navigation-sections.mjs';
+import { renderMermaidDiagrams } from './mermaid-diagrams';
 type Props = ComponentProps<typeof RootLayout>;
 const props = Astro.props;
 const tabs = tabsForRoute(props.page.route);
@@ -10,8 +12,11 @@ const navigation = {
   tabs,
   sidebar: sidebarForTabs(props.navigation.sidebar, tabs),
 };
+// RootLayout sets up the icon sprite, but the content renders first here: set it up before.
+createIconSprite(Astro.locals);
+const content = renderMermaidDiagrams(await Astro.slots.render('default'));
 ---
-<RootLayout {...props} navigation={navigation}><slot /></RootLayout>
+<RootLayout {...props} navigation={navigation}><Fragment set:html={content} /></RootLayout>
 
 <script>
   import { installPageActionMenus } from './page-action-menus';
@@ -33,28 +38,85 @@ const navigation = {
 </style>
 
 <style is:global>
-  blume-mermaid { display: block; }
+  /* "Mono schematic" diagrams: dot-grid panel, hairline nodes, dashed edges. */
+  :root {
+    --diagram-bg: #f5f4ed;
+    --diagram-dot: rgb(22 24 25 / 12%);
+    --diagram-fg: #161819;
+    --diagram-line: rgb(22 24 25 / 45%);
+    --diagram-muted: rgb(22 24 25 / 50%);
+    --diagram-surface: #fffef8;
+    --diagram-border: #c9c7bf;
+  }
+  :root[data-theme="dark"] {
+    --diagram-bg: #1c1e1f;
+    --diagram-dot: rgb(255 255 255 / 9%);
+    --diagram-fg: #ededeb;
+    --diagram-line: rgb(237 237 235 / 45%);
+    --diagram-muted: rgb(237 237 235 / 55%);
+    --diagram-surface: #242627;
+    --diagram-border: #45474a;
+  }
+  svg.mermaid-diagram {
+    --bg: var(--diagram-bg);
+    --fg: var(--diagram-fg);
+    --line: var(--diagram-line);
+    --accent: var(--diagram-fg);
+    --muted: var(--diagram-muted);
+    --surface: var(--diagram-surface);
+    --border: var(--diagram-border);
+    overflow: visible;
+  }
+  .diagram, .diagram-viewport {
+    background-color: var(--diagram-bg);
+    background-image: radial-gradient(var(--diagram-dot) 1px, transparent 1px);
+    background-size: 14px 14px;
+  }
+  .diagram {
+    position: relative;
+    margin-block: 1.5rem;
+    padding: 1.5rem;
+    border: 1px solid var(--color-border);
+    overflow-x: auto;
+    cursor: zoom-in;
+  }
+  .diagram > svg.mermaid-diagram { display: block; margin-inline: auto; max-width: 100%; height: auto; }
+  .diagram blume-mermaid { display: block; margin: 0; }
+  /* Diagrams Mermaid draws on the client use its own violet theme: repaint them to match. */
+  :is(.diagram blume-mermaid, .diagram-viewport) svg:not(.mermaid-diagram) :is(rect.actor, .actor-man > circle, .label > rect, .label-container, .label-container > path, .labelBox, .note, .activation0, .divider > path, .cluster rect, .node > g > path) {
+    fill: var(--diagram-surface) !important;
+    stroke: var(--diagram-border) !important;
+  }
+  :is(.diagram blume-mermaid, .diagram-viewport) svg:not(.mermaid-diagram) :is(rect.actor, .node rect.label-container, rect.note, .cluster rect) { rx: 3px; ry: 3px; }
+  :is(.diagram blume-mermaid, .diagram-viewport) svg:not(.mermaid-diagram) :is(text.actor, .actor > tspan, .noteText, .labelText, .loopText, .loopText > tspan) {
+    fill: var(--diagram-fg) !important;
+    stroke: none !important;
+  }
+  :is(.diagram blume-mermaid, .diagram-viewport) svg:not(.mermaid-diagram) :is(.actor-line, .actor-man > line, .loopLine) { stroke: var(--diagram-line) !important; }
+  :is(.diagram blume-mermaid, .diagram-viewport) svg:not(.mermaid-diagram) :is(rect.rect, .node-bkg) { stroke: var(--diagram-border) !important; }
+  :is(.diagram blume-mermaid, .diagram-viewport) svg:not(.mermaid-diagram) :is(span.edgeLabel, .edgeLabel p, .labelBkg) { background-color: var(--diagram-bg) !important; }
+  :is(.diagram blume-mermaid, .diagram-viewport) svg:not(.mermaid-diagram) .edgeLabel rect { fill: var(--diagram-bg) !important; }
   .diagram-expand, .diagram-toolbar button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
     border: 1px solid var(--color-border);
     border-radius: 0.375rem;
-    padding: 0.375rem 0.75rem;
     font: inherit;
-    font-size: 0.875rem;
     cursor: pointer;
     background: var(--color-background);
     color: var(--color-foreground);
   }
   .diagram-expand {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 2.5rem;
-    height: 2.5rem;
-    padding: 0;
-    margin-block: 0.5rem;
-    margin-inline-start: auto;
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    z-index: 1;
+    width: 2rem;
+    height: 2rem;
   }
-  .diagram-expand:hover { background: var(--color-muted); }
+  .diagram-expand:hover, .diagram-toolbar button:hover { background: var(--color-muted); }
   .diagram-dialog {
     position: fixed;
     inset: 0;
@@ -68,23 +130,19 @@ const navigation = {
     border-radius: 0.75rem;
     background: var(--color-background);
     color: var(--color-foreground);
+    overflow: hidden;
   }
   .diagram-dialog[open] { display: flex; flex-direction: column; }
   .diagram-dialog::backdrop { background: rgb(0 0 0 / 65%); }
-  .diagram-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; padding: 0.75rem; border-bottom: 1px solid var(--color-border); }
-  .diagram-toolbar button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    padding: 0;
-    border-color: transparent;
-  }
-  .diagram-toolbar button:hover { background: var(--color-muted); }
+  .diagram-toolbar { display: flex; align-items: center; gap: 0.5rem; padding: 0.75rem; border-bottom: 1px solid var(--color-border); }
+  .diagram-toolbar button { width: 2.25rem; height: 2.25rem; border-color: transparent; }
   .diagram-toolbar .diagram-close { margin-inline-start: auto; }
   .diagram-toolbar output { min-width: 3.5rem; text-align: center; font-variant-numeric: tabular-nums; color: var(--color-muted-foreground); }
-  .diagram-viewport { flex: 1; min-height: 0; overflow: auto; padding: 1rem; overscroll-behavior: contain; }
+  .diagram-hint { font-size: 0.8125rem; color: var(--color-muted-foreground); }
+  @media (max-width: 639px) { .diagram-hint { display: none; } }
+  .diagram-viewport { position: relative; flex: 1; min-height: 0; overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
+  .diagram-viewport:active { cursor: grabbing; }
+  .diagram-viewport > svg { position: absolute; top: 0; left: 0; max-width: none; transform-origin: 0 0; }
 </style>
 
 <style is:global>
