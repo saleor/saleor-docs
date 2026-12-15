@@ -5,21 +5,24 @@ sidebar: {}
 seo:
   title: Permissions
   description: User permissions
-lastModified: "2026-02-23"
+lastModified: "2026-12-15"
 ---
 
 ## User permissions
 
-The user permissions are divided into data and channel permissions.
-Data permissions allow access to certain data types, such as `orders` and `products`.
-Channel permissions allow access to that data with restrictions to specific channels.
+Data permissions, such as `MANAGE_ORDERS` and `MANAGE_PRODUCTS`, authorize operations on data.
+Permission groups can also assign channels to staff users. This feature is called **channel permissions**.
 
-For example, a user with `MANAGE_ORDERS` and `channel_USD` permissions can only access
-orders from the `channel_USD` channel.
+:::note
+Channel permissions are a **soft visibility control**, used to hide other channels' data in selected Dashboard workflows.
+They are not a security feature or a channel-level access-control boundary. They do not provide full object-level authorization or isolate data between channels.
 
-The channel restriction affects the access to data restricted by the following permissions:
+A staff user may still read or change data outside their assigned channels through APIs that do not support channel restrictions so long as other permission requirements are met.
+Do not use channel assignments to separate mutually untrusted staff or protect sensitive data between teams. For more information, see [Channel permissions].
+:::
 
-- `MANAGE_ORDERS`
+For example, a staff user with `MANAGE_ORDERS` assigned only to `channel_USD` sees only that channel's orders in the `orders` list.
+The same user can still retrieve an order from another channel by ID. Assigning a channel does not narrow `MANAGE_ORDERS` everywhere it is used.
 
 Instead of assigning permissions directly to the user, we define them on a group basis.
 Organizing access rights in [`Groups`](/api-reference/users/objects/group) helps in determining the roles of team members.
@@ -32,9 +35,68 @@ Examples of groups:
 
 :::important
 When a user is a member of multiple groups, their permissions are summed up.
-This means that if the user is in at least one group that has not restricted channel access,
-they will have access to data from all channels.
+Channel assignments are combined across all groups, independently of which group grants a data permission.
+If any group has `restrictedAccessToChannels: false`, all channels are included in the user's `accessibleChannels`.
 :::
+
+### Channel permissions
+
+[Channel permissions]: #channel-permissions
+
+Setting `restrictedAccessToChannels: true` on a group uses its assigned channels for the checks listed below.
+`User.accessibleChannels` exposes the combined channel list. A user with no assigned groups has an empty list for these checks.
+
+These restrictions apply to staff users. Apps do not inherit staff permission-group channel assignments and thus the **channel checks below are skipped for apps**.
+
+#### Queries and fields that apply channel restrictions
+
+- `orders`
+- `draftOrders`
+- `ordersTotal`
+- `homepageEvents`
+- `User.orders`
+- `payments` (deprecated API)
+- `transactions`
+
+Hidden objects (such as orders) may still be retrievable by ID or token. The direct lookups listed under [APIs that do not apply channel restrictions] do not currently support assigned channels.
+
+#### Mutations that apply channel restrictions
+
+These mutations explicitly check the affected object's channel:
+
+| Area                      | Mutations                                                                                                                                                                             |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Draft orders              | `draftOrderCreate`, `draftOrderUpdate`, `draftOrderComplete`, `draftOrderDelete`, `draftOrderBulkDelete`, `draftOrderLinesBulkDelete`                                                 |
+| Orders                    | `orderUpdate`, `orderUpdateShipping`, `orderConfirm`, `orderCancel`, `orderBulkCancel`, `orderMarkAsPaid`, `orderCapture`, `orderVoid`, `orderRefund`, `orderFulfill`, `orderNoteAdd` |
+| Order lines and discounts | `orderLinesCreate`, `orderLineUpdate`, `orderLineDelete`, `orderDiscountAdd`, `orderDiscountUpdate`, `orderDiscountDelete`, `orderLineDiscountUpdate`, `orderLineDiscountRemove`      |
+| Fulfillments              | `orderFulfillmentApprove`, `orderFulfillmentCancel`, `orderFulfillmentUpdateTracking`, `orderFulfillmentRefundProducts`, `orderFulfillmentReturnProducts`                             |
+| Invoices                  | `invoiceCreate`, `invoiceUpdate`, `invoiceDelete`, `invoiceRequest`, `invoiceRequestDelete`, `invoiceSendNotification`                                                                |
+| Payments (deprecated)     | `paymentCapture`, `paymentVoid`, `paymentRefund`                                                                                                                                      |
+| Transactions              | `transactionRequestAction`, `transactionRequestRefundForGrantedRefund`                                                                                                                |
+
+On top of channel checking, most order and invoice operations above require `MANAGE_ORDERS`, and the listed transaction operations require `HANDLE_PAYMENTS`.
+However, the fact an API requires `MANAGE_ORDERS` or `HANDLE_PAYMENTS` does not automatically mean channel check is supported by that API.
+
+#### APIs that do not apply channel restrictions
+
+[APIs that do not apply channel restrictions]: #apis-that-do-not-apply-channel-restrictions
+
+:::note
+Missing something you need? Open a feature request so we can add it!
+:::
+
+The following are **non-exhaustive examples** of APIs that do not check staff channel assignments. An API omitted from this inventory may not enforce channel isolation.
+
+| API                                                                                      | Behavior                                                                                                                                                                          |
+| ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `order(id: ...)`, `order(externalReference: ...)`, `orderByToken(token: ...)`            | Resolve orders without checking assigned channels. The external-reference lookup requires `MANAGE_ORDERS`.                                                                        |
+| `payment(id: ...)` (deprecated)                                                          | Requires `MANAGE_ORDERS`, but does not check the payment's channel.                                                                                                               |
+| `transaction(id: ...)`, `transaction(token: ...)`                                        | Require `MANAGE_ORDERS` or `HANDLE_PAYMENTS`, but do not check the transaction's channel.                                                                                         |
+| `checkouts`, `checkoutLines`, `checkout(id: ...)`, `checkout(token: ...)`                | Do not support assigned channels checks.                                                                                                                                          |
+| Channel management and channel-listing                                                   | Queries like `channel(id: ...)`, `channel(slug: ...)`, `channels` and operations like `channelUpdate` and `productChannelListingUpdate` do not support channel assignment checks. |
+| `orderNoteUpdate`, `orderGrantRefundCreate`, `orderGrantRefundUpdate`, `orderBulkCreate` | Require the appropriate staff permision (such as `MANAGE_ORDERS`) but do not support checking assigned channels.                                                                  |
+| `transactionCreate`, `transactionUpdate`, `transactionEventReport`                       | Require `HANDLE_PAYMENTS`, but do not apply staff channel-assignment checks. Other transaction validations may still apply.                                                       |
+| `updateMetadata`, `deleteMetadata`, `updatePrivateMetadata`, `deletePrivateMetadata`     | Apply the target type's metadata permissions, without support for checking staff channel assignments (including order, invoice, and checkout metadata).                           |
 
 ### Creating and removing groups
 
@@ -208,7 +270,8 @@ mutation PermissionGroupCreate($input: PermissionGroupCreateInput!) {
 </Tabs>
 
 As we can see, the `accessibleChannels` field differs from the previous example. The users from this
-group will have access only to data from the `channel-pln` channel.
+group will have access only to data from the `channel-pln` channel for the supported checks listed in
+[Channel permissions].
 
 :::important
 When the `restrictedAccessToChannels` flag is set to `false`, the channels provided
@@ -356,7 +419,11 @@ JWT tokens have a list of assigned permissions. By decoding payload using RS256 
   "is_staff": true,
   "exp": 1624049260,
   "oauth_access_key": "",
-  "permissions": ["MANAGE_TRANSLATIONS", "MANAGE_PRODUCTS", "MANAGE_PRODUCT_TYPES_AND_ATTRIBUTES"]
+  "permissions": [
+    "MANAGE_TRANSLATIONS",
+    "MANAGE_PRODUCTS",
+    "MANAGE_PRODUCT_TYPES_AND_ATTRIBUTES"
+  ]
 }
 ```
 
