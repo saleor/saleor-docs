@@ -7,7 +7,7 @@ sidebar:
 seo:
   title: Saleor MCP FAQ
   description: Answers to common questions about Saleor MCP, its availability, access, data handling, and troubleshooting.
-lastModified: "2026-11-06"
+lastModified: "2026-12-16"
 ---
 
 Answers to common questions about Saleor MCP.
@@ -46,11 +46,15 @@ In the group policy, yes, for any area the app holds. Members still need that pe
 
 ## Can the assistant delete products or issue refunds?
 
-Only with **Full** access in that area, and only through `run_high_impact_mutation`. Keep approval prompts on in your client for that tool. See [Mutation tiers](/developer/app-store/apps/mcp/permissions#mutation-tiers).
+Only with **Full** access in that area, and only through `run_high_impact_mutation`. Confirmation behavior depends on your MCP client's settings—granting **Full** access lets the assistant run those changes directly if the client allows it, so keep confirmation prompts enabled in your client for `run_high_impact_mutation`. See [Mutation tiers](/developer/app-store/apps/mcp/permissions#mutation-tiers).
 
 ## Where is the full list of supported mutations?
 
 The list changes as Saleor reviews new mutations, so these docs describe the tiers by area. For the exact operations each level includes, see the access editor in **Saleor MCP → Settings**. To see what a connection can do, ask the assistant to call `connection_info`.
+
+## I'm a store owner or superuser — why do I have no MCP access?
+
+Saleor MCP fails closed on permission groups. Even if you are a store owner or superuser with all permissions in the Saleor Dashboard, you get zero MCP access until you belong to at least one Saleor permission group with MCP access configured in **Saleor MCP → Settings → Group policy**. See [Permission levels](/developer/app-store/apps/mcp/permissions#permission-levels).
 
 ## Why can't my assistant see data I can see in the Dashboard?
 
@@ -68,11 +72,27 @@ To approve new access, accept the [permission upgrade](/developer/app-store/apps
 
 Access keys work differently. A change to a key's access applies to its next request.
 
+## Why do I have to sign in again after ~12 hours, and how do I reconnect?
+
+Staff OAuth uses your Saleor Cloud session, which ends after about 12 hours (the same as the Saleor Dashboard). Access tokens last 1 hour and refresh automatically while that session stays active; once it ends, you sign in again.
+
+Saleor MCP remembers your consent for the same client for **30 days** unless your offered permissions change, so re-signing in skips the consent screen:
+
+- **Claude.ai:** Open **Settings → Connectors**, find your Saleor MCP connector, and select **Reconnect** (or follow the reconnect prompt in chat).
+- **Claude Code:** Run `/mcp`, select `saleor`, and re-authenticate.
+- **Codex:** Run `codex mcp login saleor`.
+
+For unattended scripts or long-running agents, use an [access key](/developer/app-store/apps/mcp/authentication#access-keys) (90-day lifetime) instead. See [Re-authenticating when your session expires](/developer/app-store/apps/mcp/authentication#re-authenticating-when-your-session-expires).
+
 ## Does Saleor MCP store my data?
 
-The activity log stores who made each call, the client, the tool, the root operations, the outcome, and, for mutations, the tier and the summary. GraphQL documents, variables, and responses are not stored. Mutations are kept for 90 days, other calls for 14 days.
+The activity log stores who made each call, the client, the tool, the root operations, the outcome, and, for mutations, the tier, the requested action (derived from the mutation and target/count/amount arguments), and the assistant's note. Raw GraphQL documents, variables, and responses are not stored. Mutations are kept for 90 days, other calls for 14 days.
 
 MCP clients never receive a Saleor token. Your choice of AI assistant and model decides how it processes the data it reads.
+
+## What happens to my tokens, keys, and activity log when I uninstall the app?
+
+Uninstalling Saleor MCP triggers the `APP_DELETED` cleanup, which ends every active connection and deletes the installation's OAuth grants and tokens, access keys, group policy, and activity log. Nothing can refresh or authenticate after uninstall. If you reinstall Saleor MCP later, reconfigure the app, reconnect staff clients, and create new access keys.
 
 ## How do I revoke access?
 
