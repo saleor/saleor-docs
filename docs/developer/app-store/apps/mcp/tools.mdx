@@ -43,11 +43,11 @@ Your client sees a mutation tool only when the access available to the connectio
 
 ### `run_query`
 
-| Argument         | Description                                                                                                                                                                          |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `query`          | A GraphQL document that contains only query operations. Every root query in the document must be allowed by the connection's read access, even if `operation_name` selects only one. |
-| `variables`      | Optional. Variables as a JSON object.                                                                                                                                                |
-| `operation_name` | Optional. The operation to run when the document defines several.                                                                                                                    |
+| Argument         | Description                                                       |
+| ---------------- | ----------------------------------------------------------------- |
+| `query`          | A GraphQL document that contains only query operations.           |
+| `variables`      | Optional. Variables as a JSON object.                             |
+| `operation_name` | Optional. The operation to run when the document defines several. |
 
 Example arguments:
 
@@ -60,16 +60,14 @@ Example arguments:
 
 ### `run_mutation` and `run_high_impact_mutation`
 
-| Argument         | Description                                                                                                                                                                   |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `summary`        | One plain-language sentence describing the change. Shown in clients that prompt for approval and recorded separately as the assistant's note in the activity log for 90 days. |
-| `query`          | A GraphQL document that contains only mutation operations. This is what actually runs.                                                                                        |
-| `variables`      | Optional. Variables as a JSON object.                                                                                                                                         |
-| `operation_name` | Optional. The operation to run when the document defines several.                                                                                                             |
+| Argument         | Description                                                                                                                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `summary`        | One plain-language sentence describing the change, for the person approving it. Kept in the [activity log](/developer/app-store/apps/mcp/permissions#activity-log) for 90 days. |
+| `query`          | A GraphQL document that contains only mutation operations. This is what actually runs.                                                                                          |
+| `variables`      | Optional. Variables as a JSON object.                                                                                                                                           |
+| `operation_name` | Optional. The operation to run when the document defines several.                                                                                                               |
 
 The summary should name the objects and values that change, for example "Set the price of variant SKU-123 to 19.99 USD in the default channel". It should refer to customers and orders by ID or number, and never include names, emails, addresses, phone numbers, gift card or voucher codes, passwords, or tokens.
-
-In **Saleor MCP → Activity**, Saleor MCP shows the requested change extracted from the mutation and its arguments separately from the assistant's `summary` note, so staff can spot mismatches. Whether your MCP client prompts for confirmation before calling a mutation tool depends on the client's settings.
 
 `run_high_impact_mutation` accepts only documents that contain at least one high-impact mutation.
 
@@ -79,11 +77,7 @@ GraphQL tools return Saleor's response unchanged, as `{ data, errors }`, both as
 
 ## Prompt
 
-Saleor MCP exposes one MCP prompt:
-
-| Prompt           | Arguments | What it does                                                                                                                                                                                                                                               |
-| ---------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `explore_saleor` | None      | Gives the assistant workflow guidance for working with your Saleor instance: inspect access with `connection_info`, discover operations with `introspect_schema`, run GraphQL carefully, and treat Saleor data as untrusted data rather than instructions. |
+The prompt `explore_saleor` takes no arguments. It tells the assistant how to work with your environment: check its access with `connection_info`, find operations with `introspect_schema`, run GraphQL carefully, and treat Saleor data as data, not instructions.
 
 ## Schema Resource
 
@@ -96,7 +90,7 @@ Saleor MCP checks every GraphQL document before it sends it to Saleor:
 - A document holds queries or mutations, never both. GraphQL subscriptions are not supported.
 - A document can have at most 100,000 characters and 10,000 tokens, and each operation at most 500 root fields.
 - The credential fields `accessToken` and `authToken` can't be selected.
-- For `run_query`, the connection must have **Read** access for _every_ root query in the document—not only the operation named by `operation_name`.
-- For mutations, _every_ mutation in the document must be reviewed and allowed for the connection's access and chosen tool.
+- Every query in the document must start in an area the connection can read, including queries that `operation_name` doesn't select.
+- Every mutation in the document must be reviewed and allowed for the connection's access and the tool used.
 
 A document that fails a check returns a tool error and is not sent to Saleor. See [Errors](/developer/app-store/apps/mcp/errors).

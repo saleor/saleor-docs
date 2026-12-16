@@ -46,15 +46,15 @@ In the group policy, yes, for any area the app holds. Members still need that pe
 
 ## Can the assistant delete products or issue refunds?
 
-Only with **Full** access in that area, and only through `run_high_impact_mutation`. Confirmation behavior depends on your MCP client's settings—granting **Full** access lets the assistant run those changes directly if the client allows it, so keep confirmation prompts enabled in your client for `run_high_impact_mutation`. See [Mutation tiers](/developer/app-store/apps/mcp/permissions#mutation-tiers).
+Only with **Full** access in that area, and only through `run_high_impact_mutation`. Whether you approve each change depends on your MCP client, so keep approval prompts on for that tool. See [Reviewing changes](/developer/app-store/apps/mcp/permissions#reviewing-changes).
 
 ## Where is the full list of supported mutations?
 
 The list changes as Saleor reviews new mutations, so these docs describe the tiers by area. For the exact operations each level includes, see the access editor in **Saleor MCP → Settings**. To see what a connection can do, ask the assistant to call `connection_info`.
 
-## I'm a store owner or superuser — why do I have no MCP access?
+## I'm a superuser. Why does my assistant have no access?
 
-Saleor MCP fails closed on permission groups. Even if you are a store owner or superuser with all permissions in the Saleor Dashboard, you get zero MCP access until you belong to at least one Saleor permission group with MCP access configured in **Saleor MCP → Settings → Group policy**. See [Permission levels](/developer/app-store/apps/mcp/permissions#permission-levels).
+Saleor MCP gives access only through permission groups. A superuser who isn't in any group gets nothing, even with every permission in the Dashboard. Ask to be added to a group that has a group policy entry. See [How access is calculated](/developer/app-store/apps/mcp/permissions#how-access-is-calculated).
 
 ## Why can't my assistant see data I can see in the Dashboard?
 
@@ -72,27 +72,19 @@ To approve new access, accept the [permission upgrade](/developer/app-store/apps
 
 Access keys work differently. A change to a key's access applies to its next request.
 
-## Why do I have to sign in again after ~12 hours, and how do I reconnect?
+## Why do I have to sign in again?
 
-Staff OAuth uses your Saleor Cloud session, which ends after about 12 hours (the same as the Saleor Dashboard). Access tokens last 1 hour and refresh automatically while that session stays active; once it ends, you sign in again.
-
-Saleor MCP remembers your consent for the same client for **30 days** unless your offered permissions change, so re-signing in skips the consent screen:
-
-- **Claude.ai:** Open **Settings → Connectors**, find your Saleor MCP connector, and select **Reconnect** (or follow the reconnect prompt in chat).
-- **Claude Code:** Run `/mcp`, select `saleor`, and re-authenticate.
-- **Codex:** Run `codex mcp login saleor`.
-
-For unattended scripts or long-running agents, use an [access key](/developer/app-store/apps/mcp/authentication#access-keys) (90-day lifetime) instead. See [Re-authenticating when your session expires](/developer/app-store/apps/mcp/authentication#re-authenticating-when-your-session-expires).
+Your connection lasts as long as your Saleor Cloud session, about 12 hours. Signing in again skips the consent screen if nothing new is offered. See [Signing in again](/developer/app-store/apps/mcp/authentication#signing-in-again) for how to do it in your client. Agents that must run unattended should use an [access key](/developer/app-store/apps/mcp/authentication#access-keys).
 
 ## Does Saleor MCP store my data?
 
-The activity log stores who made each call, the client, the tool, the root operations, the outcome, and, for mutations, the tier, the requested action (derived from the mutation and target/count/amount arguments), and the assistant's note. Raw GraphQL documents, variables, and responses are not stored. Mutations are kept for 90 days, other calls for 14 days.
+The activity log stores who made each call, the client, the tool, the root operations, the outcome, and, for mutations, the tier, the requested change taken from its arguments, and the assistant's summary. GraphQL documents, variables, and responses are not stored. Mutations are kept for 90 days, other calls for 14 days.
 
 MCP clients never receive a Saleor token. Your choice of AI assistant and model decides how it processes the data it reads.
 
-## What happens to my tokens, keys, and activity log when I uninstall the app?
+## What happens when I uninstall Saleor MCP?
 
-Uninstalling Saleor MCP triggers the `APP_DELETED` cleanup, which ends every active connection and deletes the installation's OAuth grants and tokens, access keys, group policy, and activity log. Nothing can refresh or authenticate after uninstall. If you reinstall Saleor MCP later, reconfigure the app, reconnect staff clients, and create new access keys.
+Every connection ends, and the app deletes its access keys, group policy, and activity log. See [Uninstalling Saleor MCP](/developer/app-store/apps/mcp/authentication#uninstalling-saleor-mcp).
 
 ## How do I revoke access?
 

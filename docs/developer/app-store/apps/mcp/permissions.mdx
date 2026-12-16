@@ -51,8 +51,8 @@ You can give a group an area you don't hold yourself. This doesn't let anyone go
 ### Managing Access Keys
 
 - When you create a key, you can grant only areas that you and the app both hold.
-- When you edit an active key, you can keep access that someone else granted, even if you don't hold it. You can add only areas you hold.
-- Expired and revoked keys can't be edited—create a new key instead.
+- When you edit a key, you can keep access that someone else granted, even if you don't hold it. You can add only areas you hold.
+- Expired and revoked keys can't be edited. Create a new key instead.
 - Anyone with `MANAGE_APPS` and `MANAGE_STAFF` can revoke any key.
 - A key doesn't depend on the person who created it. It keeps its access if that person loses permissions or leaves.
 
@@ -68,12 +68,6 @@ Three levels decide what an assistant can reach. All three are checked on every 
 
 In the group policy, each permission group gets **None**, **Read**, **Edit**, or **Full** per area. A group with no assignment gets nothing.
 
-<Callout type="warning">
-
-Saleor MCP fails closed on permission groups. **Store owners and superusers who aren't in any Saleor permission group get zero MCP access**, even though they have full permissions in the Dashboard. To use Saleor MCP, add the user to a Saleor permission group and configure MCP access for that group in **Saleor MCP → Settings → Group policy**.
-
-</Callout>
-
 Areas use Saleor's [permission codes](/developer/permissions), such as `MANAGE_PRODUCTS` or `MANAGE_ORDERS`.
 
 ### How Access Is Calculated
@@ -83,6 +77,8 @@ For a staff user, Saleor MCP works out access on every request:
 1. It combines the group policy entries of all the user's permission groups.
 2. It keeps only the areas where both the app and the user hold the Saleor permission. The user's permission can come from any of their groups.
 3. For a user OAuth connection, it keeps only what the user approved when connecting.
+
+Access comes only through permission groups. A user who isn't in any permission group gets no access, and this includes superusers, who hold every permission in the Dashboard without a group. To give them access, add them to a group that has a group policy entry.
 
 Saleor then checks each call against the permissions the user and the app share.
 
@@ -107,11 +103,11 @@ For an access key, access is what was granted to the key. Calls go to Saleor as 
 
 An area offers only the levels that add something. For example, an area with no high-impact mutations has no **Full** level.
 
-Saleor MCP checks where a query starts before it sends the query to Saleor. If a GraphQL document defines multiple queries, the connection must have **Read** access for _every_ root query in the document, not only the operation selected by `operation_name`. Saleor then checks related data against the permissions the user and the app share. So a user whose group policy allows only products can start product queries. The results may still include related order data if their Saleor permissions allow it.
+Saleor MCP checks where a query starts before it sends the query to Saleor. Saleor then checks related data against the permissions the user and the app share. So a user whose group policy allows only products can start product queries. The results may still include related order data if their Saleor permissions allow it.
 
 ## Mutation Tiers
 
-Saleor MCP runs only mutations that have been reviewed. Each reviewed mutation belongs to a tier, and each tier has its own tool, so MCP clients that support per-tool approval can treat everyday and high-impact changes separately.
+Saleor MCP runs only mutations that have been reviewed. Each reviewed mutation belongs to a tier, and each tier has its own tool, so your MCP client can ask for approval separately for each.
 
 | Tool                       | Runs                                                                                                                                                                                                                                                        | Requires                 |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
@@ -121,15 +117,13 @@ Saleor MCP runs only mutations that have been reviewed. Each reviewed mutation b
 
 ## Reviewing Changes
 
-Granting **Edit** or **Full** access lets an assistant modify store data directly if the MCP client allows it. Saleor MCP doesn't control whether your client asks for confirmation before running a mutation—depending on the client's settings (or when using an access key), the assistant may run mutations without asking each time.
+Saleor MCP doesn't ask for approval before a change. Your MCP client does, depending on its settings. An assistant with **Edit** or **Full** access may run changes without asking, and agents that use an access key usually run with no one to ask. Keep approval prompts on in your client, at least for `run_high_impact_mutation`.
 
-Before granting **Edit** or **Full** access in the group policy, on an access key, or on the consent screen, review the examples and operations shown for that level in the access editor (for example, **Products → Edit** allows changing product prices and stock levels, while **Orders → Full** allows cancelling orders and refunding products).
+Before you grant **Edit** or **Full**, check the examples the access editor shows for that level. For example, **Products → Edit** allows changing prices and stock, and **Orders → Full** allows cancelling orders and refunds.
 
-Mutation tools require a `summary`: one sentence describing the change so that clients that show confirmation prompts have a readable explanation. If your client prompts for approval, check the `summary` against the `query`, which is what actually runs.
+Mutation tools need a `summary`: one sentence describing the change, so the approval prompt in your client is readable. Check it against the `query`, which is what actually runs.
 
-Keep confirmation prompts enabled in your MCP client, especially for `run_high_impact_mutation`.
-
-Saleor data can contain text written by customers or other people, such as order notes. Tool results are marked as data, but such text can still mislead an assistant. This is another reason to grant only the write access you need and review each change whenever your client prompts you.
+Saleor data can contain text written by customers or other people, such as order notes. Tool results are marked as data, but such text can still mislead an assistant. This is another reason to grant only the write access you need and to review each change before you approve it.
 
 ## Adding Access to a Connection
 
@@ -156,10 +150,8 @@ Staff with `MANAGE_APPS` and `MANAGE_STAFF` can see each tool call in **Saleor M
 - The tool and the root operations
 - The outcome
 
-For mutations, the activity log separates **what was requested from Saleor** from the **assistant's note**:
+For a mutation, the entry shows the requested change, taken from the mutation and its arguments, such as target IDs, the number of objects in a bulk change, or a refund amount. The `summary` the assistant wrote appears separately as the **Assistant's note**. It isn't checked against what ran, so compare the two.
 
-- The main entry describes the requested change from the selected GraphQL mutation and its arguments (such as target IDs, bulk counts, or refund amounts for supported actions, or the mutation field name), without storing raw variables.
-- The **Assistant's note** expands to show the `summary` the assistant supplied, which isn't verified against what ran—making mismatches easy to spot.
-- Completed mutations show **Response received** rather than **Succeeded**, because Saleor can still return validation errors inside the GraphQL response payload. Denied and failed calls show **Denied** or **Failed**.
+A mutation that reached Saleor shows **Response received** rather than **Succeeded**, because Saleor can still report errors inside its GraphQL response.
 
-Mutations are kept for 90 days, other calls for 14 days. Raw GraphQL documents, variables, and responses are not stored.
+Mutations are kept for 90 days, other calls for 14 days. GraphQL documents, variables, and responses are not stored.
