@@ -7,22 +7,22 @@ sidebar:
 seo:
   title: Saleor MCP Authentication
   description: Connect to Saleor MCP as a staff user with Saleor Cloud OAuth, or as an autonomous agent with an access key.
-lastModified: "2026-11-06"
+lastModified: "2026-12-16"
 ---
 
 There are two ways to connect to Saleor MCP. Staff use **user OAuth**: they sign in with their own Saleor Cloud account. Agents that run on their own use an **access key**. The server tells them apart by the bearer token it receives and rejects requests without a valid token.
 
 ## Comparison
 
-|            | User OAuth                                                                                          | Access key                                                                           |
-| ---------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Use it for | Assistants a staff member uses directly                                                             | Agents and automations that run on their own                                         |
-| MCP URL    | `/mcp?saleor_api_url=…`, copied from the **Connect** page                                           | `/mcp`, copied from the setup shown with the key                                     |
-| Credential | An access token the client gets through OAuth                                                       | A key created in **Settings → Access keys**                                          |
-| Acts as    | The signed-in staff user                                                                            | The app, limited to the key's own access                                             |
-| Can read   | Areas you approved, within the three [permission levels](/developer/app-store/apps/mcp/permissions) | Areas where the key has **Read** or higher                                           |
-| Can write  | Areas set to **Edit** that you approved. High-impact actions only in areas set to **Full**.         | Areas where the key has **Edit**. High-impact actions only in areas set to **Full**. |
-| Lifetime   | Access token: 1 hour. Refresh token: replaced on each use, expires after 30 days without use.       | 90 days. It can be edited or revoked at any time.                                    |
+|            | User OAuth                                                                                                                         | Access key                                                                           |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Use it for | Assistants a staff member uses directly                                                                                            | Agents and automations that run on their own                                         |
+| MCP URL    | `/mcp?saleor_api_url=…`, copied from the **Connect** page                                                                          | `/mcp`, copied from the setup shown with the key                                     |
+| Credential | An access token the client gets through OAuth                                                                                      | A key created in **Settings → Access keys**                                          |
+| Acts as    | The signed-in staff user                                                                                                           | The app, limited to the key's own access                                             |
+| Can read   | Areas you approved, within the three [permission levels](/developer/app-store/apps/mcp/permissions)                                | Areas where the key has **Read** or higher                                           |
+| Can write  | Areas set to **Edit** that you approved. High-impact actions only in areas set to **Full**.                                        | Areas where the key has **Edit**. High-impact actions only in areas set to **Full**. |
+| Lifetime   | Access token: 1 hour, refreshed while your Saleor Cloud session lasts (about 12 hours). See [Signing in again](#signing-in-again). | 90 days. It can be edited or revoked until it expires.                               |
 
 MCP clients never receive a Saleor token.
 
@@ -33,7 +33,7 @@ Use user OAuth when a person works with the assistant. Copy the setup from **Sal
 The MCP URL includes your environment's GraphQL API URL in the `saleor_api_url` parameter. Your client finds everything else on its own:
 
 - Authorization code flow with PKCE (`S256`)
-- Dynamic client registration for public clients
+- Dynamic client registration for public clients. A registration expires after 90 days without issuing tokens, and the client registers again the next time it connects.
 - OAuth discovery through the protected resource metadata
 
 When the client connects, you sign in with your Saleor Cloud account and see a consent screen. It offers only access you already have: the areas your group policy allows, limited by the app's permissions and your own Saleor permissions. You can lower any area before you approve.
@@ -57,9 +57,21 @@ A client can ask for specific scopes when it connects. Scopes can only narrow yo
 
 Either way, the [permission levels](/developer/app-store/apps/mcp/permissions#permission-levels) decide what you have, and you can lower any area before you approve.
 
+### Signing In Again
+
+Access tokens last 1 hour. Your client refreshes them on its own while your Saleor Cloud session lasts, about 12 hours. After that, sign in again:
+
+- **Codex:** run `codex mcp login saleor`.
+- **Claude Code:** run `/mcp`, select `saleor`, and sign in.
+- **Other clients:** use the client's sign-in or reconnect action.
+
+Saleor MCP remembers what you approved for each client for 30 days after your last sign-in, so signing in again skips the consent screen. You see it again when it would offer access you weren't shown before, after you revoke the connection, or after the app is reinstalled.
+
+For agents that run without a person signed in, use an [access key](#access-keys) instead.
+
 ### Revoking a Connection
 
-To end a connection, log out from your client if it offers that, or send one of the connection's tokens to `POST /oauth/revoke`. Revoking a token revokes the whole connection it belongs to.
+To end a connection, log out from your client if it offers that, or send one of the connection's tokens to `POST /oauth/revoke`. Revoking a token revokes the whole connection it belongs to, and the next sign-in from that client shows the consent screen again.
 
 To take access away from a group, lower it in the group policy. This takes effect on the next request.
 
@@ -72,6 +84,8 @@ Use an access key for agents and automations that run without a person signed in
 3. The key is shown once, with the setup for Codex, Claude Code, and other clients. Copy the setup for your client and store the key securely.
 
 Keys expire after 90 days. Changes to a key and revocation apply to its next request. A key doesn't depend on the person who created it.
+
+Expired and revoked keys can't be edited. Create a new key instead. They stay listed for 90 days after they expire or are revoked.
 
 The setup has the right MCP URL and sends the key in an `Authorization: Bearer <access key>` header:
 
@@ -112,3 +126,7 @@ All paths are relative to the Saleor MCP address in the MCP URL on the **Connect
 | `GET /health`                                   | Health check.                                                                                                                        |
 
 See [Errors](/developer/app-store/apps/mcp/errors#rate-limits-and-timeouts) for rate limits.
+
+## Uninstalling Saleor MCP
+
+Uninstalling Saleor MCP ends every connection and deletes what the app stored for the environment: connections, access keys, the group policy, and the activity log. If you reinstall it, set up app permissions and the group policy again, connect your clients again, and create new access keys.

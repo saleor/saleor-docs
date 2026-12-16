@@ -6,11 +6,11 @@ sidebar:
   order: 5
 seo:
   title: Saleor MCP Tools
-  description: The tools and resource that Saleor MCP exposes, and the checks every GraphQL document goes through.
-lastModified: "2026-12-03"
+  description: The tools, prompt, and schema resource that Saleor MCP exposes, and the checks every GraphQL document goes through.
+lastModified: "2026-12-16"
 ---
 
-Saleor MCP exposes a small set of generic tools. The assistant uses them to look up the schema and run GraphQL, instead of calling one tool per commerce action. This page lists the tools, the schema resource, and the checks every document goes through.
+Saleor MCP exposes a small set of generic tools, a starter prompt, and a schema resource. The assistant uses them to look up the schema and run GraphQL, instead of calling one tool per commerce action. This page lists the tools, the prompt, the schema resource, and the checks every document goes through.
 
 Your MCP client lists the current tools and their full descriptions through `tools/list`. Treat that as the authoritative reference.
 
@@ -60,12 +60,12 @@ Example arguments:
 
 ### `run_mutation` and `run_high_impact_mutation`
 
-| Argument         | Description                                                                                                           |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `summary`        | One plain-language sentence describing the change, for the person approving it. Kept in the activity log for 90 days. |
-| `query`          | A GraphQL document that contains only mutation operations. This is what actually runs.                                |
-| `variables`      | Optional. Variables as a JSON object.                                                                                 |
-| `operation_name` | Optional. The operation to run when the document defines several.                                                     |
+| Argument         | Description                                                                                                                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `summary`        | One plain-language sentence describing the change, for the person approving it. Kept in the [activity log](/developer/app-store/apps/mcp/permissions#activity-log) for 90 days. |
+| `query`          | A GraphQL document that contains only mutation operations. This is what actually runs.                                                                                          |
+| `variables`      | Optional. Variables as a JSON object.                                                                                                                                           |
+| `operation_name` | Optional. The operation to run when the document defines several.                                                                                                               |
 
 The summary should name the objects and values that change, for example "Set the price of variant SKU-123 to 19.99 USD in the default channel". It should refer to customers and orders by ID or number, and never include names, emails, addresses, phone numbers, gift card or voucher codes, passwords, or tokens.
 
@@ -74,6 +74,10 @@ The summary should name the objects and values that change, for example "Set the
 ## Responses
 
 GraphQL tools return Saleor's response unchanged, as `{ data, errors }`, both as text and as `structuredContent`. Check the mutation's own `errors` field to see whether a change succeeded.
+
+## Prompt
+
+The prompt `explore_saleor` takes no arguments. It tells the assistant how to work with your environment: check its access with `connection_info`, find operations with `introspect_schema`, run GraphQL carefully, and treat Saleor data as data, not instructions.
 
 ## Schema Resource
 
@@ -86,6 +90,7 @@ Saleor MCP checks every GraphQL document before it sends it to Saleor:
 - A document holds queries or mutations, never both. GraphQL subscriptions are not supported.
 - A document can have at most 100,000 characters and 10,000 tokens, and each operation at most 500 root fields.
 - The credential fields `accessToken` and `authToken` can't be selected.
-- Queries must start in areas the connection can read. Mutations must be reviewed and allowed for the connection's access.
+- Every query in the document must start in an area the connection can read, including queries that `operation_name` doesn't select.
+- Every mutation in the document must be reviewed and allowed for the connection's access and the tool used.
 
 A document that fails a check returns a tool error and is not sent to Saleor. See [Errors](/developer/app-store/apps/mcp/errors).
