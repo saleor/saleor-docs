@@ -1,0 +1,118 @@
+---
+title: Aboard App
+slug: developer/app-store/apps/aboard
+sidebar:
+  label: Aboard
+seo:
+  title: Aboard App
+  description: Import an existing product catalog into Saleor from a WooCommerce CSV export, a Google Merchant feed, or a Product CSV file, directly from the Dashboard.
+lastModified: "2026-12-17"
+---
+
+<Callout type="info">
+
+Saleor version required: **3.23**. Available on Saleor Cloud only. [Repository](https://github.com/saleor/apps/tree/main/apps/aboard).
+
+</Callout>
+
+Aboard imports an existing product catalog into Saleor. You upload a file, check a preview of what will be created, and import it, all from the Saleor Dashboard.
+
+## Features
+
+- Imports from three sources:
+  - a **WooCommerce** product CSV export (WooCommerce 10.8.1 format)
+  - a **Google Merchant Center** RSS feed, as an HTTPS URL or an uploaded XML file
+  - a **Product CSV** file in Aboard's own format, for catalogs from any other platform
+- Shows product and variant counts, the target channel, and sample products before anything is created
+- Creates the channel, categories, product types, attributes, products, and variants the catalog needs, and reuses those that already exist
+- Skips products it imported before, so the same file can be imported again safely
+
+## Where to find it
+
+After installation, Aboard is available in three places in the Dashboard:
+
+- **Catalog → Import catalog** in the navigation
+- the import action on the product list's create button
+- a card on the Dashboard home page
+
+## How it works
+
+Aboard runs in the browser. It reads the file, builds the preview, and sends the import to Saleor with the signed-in staff member's session. Nothing is sent to or stored on Aboard's servers: there are no saved connections, no import history, and no webhooks.
+
+Keep the Dashboard tab open until the import finishes. Leaving the page stops the import, and it can't be resumed. Products created before you left stay in Saleor; import the same file again to add the rest.
+
+## Permissions
+
+To run an import, the staff member needs these permissions:
+
+- `MANAGE_PRODUCTS`
+- `MANAGE_CHANNELS`
+- `MANAGE_PRODUCT_TYPES_AND_ATTRIBUTES`
+
+The app requests the same permissions during installation.
+
+## Limits
+
+| Limit               | Value |
+| ------------------- | ----- |
+| CSV file size       | 5 MB  |
+| XML feed size       | 10 MB |
+| Products per import | 1,000 |
+| Variants per import | 5,000 |
+
+Split larger catalogs into several files.
+
+## What gets created
+
+Each import creates or reuses:
+
+- **A channel** for the source, named after the source and file, for example `WooCommerce CSV Import: products.csv (USD)`. Products are published in it.
+- **Categories** from the source's category paths, with their parent categories.
+- **Product types** for the products. Product CSV creates one per `product_type` value; WooCommerce and Google Merchant imports use one shared type each.
+- **Attributes** for the product and variant attributes in the file.
+
+The new channel has no warehouse or shipping zone. Assign them before customers can buy the imported products.
+
+Aboard identifies imported products by their ID in the source. A product imported before is skipped, not updated. A changed CSV file counts as a new source.
+
+## Sources
+
+### WooCommerce CSV
+
+Export products from WooCommerce (**Products → Export**) and upload the CSV. Before previewing, set the store currency and the decimal separator used for prices.
+
+Simple and variable products are imported, with variations as Saleor variants. External, virtual, and downloadable products are not supported: remove them from the file before importing. Categories become Saleor categories.
+
+### Google Merchant feed
+
+Enter the feed's HTTPS URL or upload the feed's XML file. Items with the same `g:item_group_id` become variants of one product.
+
+Each item needs `g:id`, `g:title`, `g:link`, `g:image_link`, a price, and a `g:availability` of `in_stock`, `out_of_stock`, `preorder`, or `backorder`. `g:sale_price` is used when present. `g:product_type` and `g:google_product_category` are kept as product metadata; the products are not assigned to categories.
+
+The feed URL has to allow requests from the browser (CORS). If downloading fails, save the feed as a file and upload it instead.
+
+### Product CSV
+
+Use Product CSV for catalogs from any other platform. The import page links to the schema and an example file. One row is one variant; rows with the same `product_id` form one product.
+
+| Column                | Required                   | Default             | Notes                                                       |
+| --------------------- | -------------------------- | ------------------- | ----------------------------------------------------------- |
+| `product_id`          | Yes                        |                     | Groups rows into one product.                               |
+| `product_name`        | Yes                        |                     | Must match across rows for the same product.                |
+| `variant_id`          | When `sku` is empty        | `product_id:sku`    |                                                             |
+| `sku`                 | When `variant_id` is empty |                     |                                                             |
+| `price`               | Yes                        |                     | A non-negative number.                                      |
+| `currency`            | No                         | `USD`               | One currency per import.                                    |
+| `product_type`        | No                         | `Default`           |                                                             |
+| `category_path`       | No                         | `Imported Products` | Use `>` between levels, for example `Apparel > Shirts`.     |
+| `is_published`        | No                         | `true`              | `true`/`false`, `yes`/`no`, or `1`/`0`.                     |
+| `product_attribute:*` | No                         |                     | A product attribute, for example `product_attribute:Brand`. |
+| `variant_attribute:*` | No                         |                     | A variant attribute, for example `variant_attribute:Size`.  |
+
+## Can be safely uninstalled
+
+Aboard stores no data of its own. Uninstalling it removes the import page and the home page card; the products, categories, and channels it created stay in Saleor.
+
+## Development
+
+To run the application locally, follow the [_Running Saleor Apps locally_ article](/developer/extending/apps/developing-apps/running-saleor-apps-locally).
