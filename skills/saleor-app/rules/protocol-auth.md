@@ -1,180 +1,37 @@
-# Authentication & Registration
+# Register an installation
 
-Apps authenticate via a registration handshake during installation. Credentials are stored in an APL (Auth Persistence Layer). Subsequent requests are verified via JWT or webhook signature.
+Use this flow when the [manifest](protocol-manifest.md) declares `tokenTargetUrl`. The app's auth persistence layer (APL) stores the credentials issued to each installation. Choose an [APL implementation](../references/apl-implementations.md) shared by registration, webhooks and protected routes.
 
-> **Docs**: [App SDK APL](https://docs.saleor.io/developer/extending/apps/developing-apps/app-sdk/apl)
+## Receive the token
 
----
-
-## Installation Flow
-
-```
-Dashboard → Install App
-  │
-  ├─ 1. GET /api/manifest → Saleor fetches manifest
-  │
-  ├─ 2. POST /api/register → Saleor sends credentials
-  │     Headers: saleor-domain, saleor-api-url
-  │     Body: { auth_token: "<token>" }
-  │
-  ├─ 3. App fetches app ID: query { app { id } }
-  │     using auth_token against saleorApiUrl
-  │
-  ├─ 4. App fetches JWKS from {origin}/.well-known/jwks.json
-  │
-  ├─ 5. App stores AuthData in APL
-  │
-  └─ 6. Returns { success: true }
-```
-
-### AuthData (stored per Saleor instance)
+Use `createAppRegisterHandler` for the project's framework. For Next.js App Router, export a POST handler from the registration route. Supply the configured APL and approved Saleor API URLs.
 
 ```typescript
-interface AuthData {
-  token: string; // App token for GraphQL API
-  saleorApiUrl: string; // GraphQL endpoint (used as tenant key)
-  appId: string; // App ID (changes on reinstall)
-  jwks?: string; // Cached JWKS for signature verification
-}
-```
+import { createAppRegisterHandler } from "@saleor/app-sdk/handlers/next-app-router";
 
----
-
-## APL (Auth Persistence Layer)
-
-APL stores `AuthData` keyed by `saleorApiUrl`. For multi-tenant apps, one APL entry per Saleor instance.
-
-### Interface
-
-```typescript
-interface APL {
-  get(saleorApiUrl: string): Promise<AuthData | undefined>;
-  set(authData: AuthData): Promise<void>;
-  delete(saleorApiUrl: string): Promise<void>;
-  getAll(): Promise<AuthData[]>;
-}
-```
-
-### Implementations
-
-| APL           | Use Case               | Storage                      |
-| ------------- | ---------------------- | ---------------------------- |
-| `FileAPL`     | Dev only               | `.saleor-app-auth.json` file |
-| `EnvAPL`      | Single-tenant          | Environment variables        |
-| `UpstashAPL`  | Serverless production  | Upstash Redis                |
-| `RedisAPL`    | Self-hosted production | Redis                        |
-| `VercelKvApl` | Vercel deployments     | Vercel KV                    |
-
-See [APL implementations](../references/apl-implementations.md) for setup details.
-
-### Selection Pattern
-
-```typescript
-import { FileAPL } from "@saleor/app-sdk/APL/file";
-import { UpstashAPL } from "@saleor/app-sdk/APL/upstash";
-
-const apl =
-  process.env.NODE_ENV === "production"
-    ? new UpstashAPL() // reads UPSTASH_URL, UPSTASH_TOKEN from env
-    : new FileAPL();
-```
-
----
-
-## SDK: `createAppRegisterHandler`
-
-```typescript
-import { createAppRegisterHandler } from "@saleor/app-sdk/handlers/next";
-
-export default createAppRegisterHandler({
+export const POST = createAppRegisterHandler({
   apl: saleorApp.apl,
-  allowedSaleorUrls: ["https://my-shop.saleor.cloud/graphql/"],
-  // Lifecycle hooks (all optional):
-  onRequestStart(request, context) {},
-  onRequestVerified(request, context) {},
-  onAuthAplSaved(request, context) {},
-  onAplSetFailed(request, context) {},
+  allowedSaleorUrls: [storeApiUrl],
 });
 ```
 
-### Without SDK
+For Pages Router, import the factory from `@saleor/app-sdk/handlers/next` and export the resulting handler as the route’s default export. For multiple stores, apply the project's [installation policy](https://docs.saleor.io/developer/extending/apps/installation-protection) before contacting any supplied URL.
 
-1. Parse `auth_token` from request body/params
-2. Read `saleor-api-url` and `saleor-domain` headers
-3. Call `{ app { id } }` with `Authorization: Bearer <auth_token>` against `saleorApiUrl`
-4. Fetch JWKS from `{origin}/.well-known/jwks.json`
-5. Store `{ token, saleorApiUrl, appId, jwks }` in your database
-6. Return `{ "success": true }`
+## Implement the handshake without the SDK
 
----
+1. Validate the `saleor-api-url` header against the installation policy. Read `auth_token` from the POST body. Keep credentials and request bodies out of logs.
+2. Send the following [authenticated query](data-graphql.md) to that API using the received token. Reject GraphQL errors or a missing app ID.
 
-## JWT Verification (Dashboard Requests)
-
-Dashboard users access app UI via iframe. The AppBridge provides a JWT token. **Every user-scoped API route must verify it and check `requiredPermissions` for that route** — not only the iframe UI. See `permissions-access-scopes` for the full model (baseline + per-route meta, extension visibility vs server gates).
-
-### Headers from Dashboard (via AppBridge)
-
-```
-authorization-bearer: <jwt>
-saleor-api-url: https://api.saleor.cloud/graphql/
-saleor-domain: my-shop.saleor.cloud
-```
-
-### JWT Claims
-
-```json
-{
-  "app": "<app-id>",
-  "user_permissions": ["MANAGE_PRODUCTS"],
-  "email": "user@example.com",
-  "exp": 1704067200,
-  "iss": "https://api.saleor.cloud"
+```graphql
+query InstalledApp {
+  app {
+    id
+    permissions {
+      code
+    }
+  }
 }
 ```
 
-### Verification Steps
-
-1. Decode JWT, check `exp` > now
-2. Verify `token.app` === stored `appId`
-3. Check `user_permissions` includes required permissions
-4. Verify signature against JWKS from `{saleorApiUrl origin}/.well-known/jwks.json`
-
-### SDK: `createProtectedHandler`
-
-```typescript
-import { createProtectedHandler } from "@saleor/app-sdk/handlers/next";
-
-export default createProtectedHandler(
-  (req, res, ctx) => {
-    // ctx.authData — APL credentials (app token)
-    // ctx.user.email, ctx.user.userPermissions — Dashboard user
-    res.json({ ok: true });
-  },
-  saleorApp.apl,
-  ["MANAGE_ORDERS"], // required permissions (optional)
-);
-```
-
----
-
-## Webhook Signature Verification
-
-Webhook payloads are signed with JWS. The `saleor-signature` header contains a compact JWS: `header.payload.signature`.
-
-Verification:
-
-1. Parse JWS from `saleor-signature` header
-2. Use JWKS (cached in APL or fetched from `{origin}/.well-known/jwks.json`)
-3. Verify with `jose.flattenedVerify()` — payload must match raw request body
-4. If verification fails with cached JWKS, fetch fresh JWKS and retry once
-
-The SDK handles this automatically in webhook handlers.
-
----
-
-## Anti-patterns
-
-- **Don't store app tokens client-side** — use user-scope JWT from AppBridge for client requests
-- **Don't skip `allowedSaleorUrls`** in production — prevents unauthorized Saleor instances from registering
-- **Don't use `FileAPL` in production** — it's single-tenant and file-based
-- **Don't cache JWKS forever** — keys rotate; the SDK handles refresh-on-failure
+3. Persist `saleorApiUrl`, `appId` and `token` together under the exact API URL. Use that installation's signing keys for [Dashboard JWTs](permissions-access-scopes.md) and [Saleor webhooks](webhook-verification.md). Refresh cached keys on rotation.
+4. Return success only after the credentials are durable. Verify a fresh request can load the same app ID after restart and that an unknown store cannot read its credentials.
