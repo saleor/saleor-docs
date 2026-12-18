@@ -1,73 +1,51 @@
 ---
 name: saleor-configurator
-description: >
-  Saleor Configurator patterns for managing store configuration as code. Use when
-  writing config.yml, running deploy/introspect/diff commands, understanding entity
-  identification (slug vs name), deployment pipeline order, or debugging sync issues.
+description: Use Saleor Configurator to write config.yml, inspect a store, preview a diff, deploy configuration, or troubleshoot a sync.
 license: MIT
-metadata:
-  author: saleor
-  version: "1.0.0"
 ---
 
-# Saleor Configurator
+# Configure a Saleor store
 
-Guide for using Saleor Configurator — a "commerce as code" CLI that lets you define
-your entire Saleor store configuration in YAML and deploy it declaratively.
+Use the project's installed `@saleor/configurator` version. When choosing a version, match the store's Saleor minor version (for example, Configurator 3.23.x for Saleor 3.23.x). Check the target URL before each store operation. Keep `SALEOR_TOKEN` in a secret store or an ignored environment file alongside `SALEOR_URL`.
 
-## When to Apply
+## Choose the operation
 
-- Writing or editing `config.yml` for a Saleor store
-- Running `deploy`, `introspect`, or `diff` commands
-- Understanding which identifier to use (`slug` vs `name`) for each entity
-- Debugging mismatches between local config and remote state
-- Setting up CI/CD pipelines for automated deployments
-- Migrating store configuration between environments
+- **Inspect an existing store.** Run `npx @saleor/configurator introspect --config snapshot.yml` with an unused filename to preserve local edits to `config.yml`. Compare the snapshot with the managed file. Exclude integration-owned metadata keys before copying changes back.
+- **Edit configuration.** Run `npx @saleor/configurator schema` and check keys against that version's schema. Run `npx @saleor/configurator validate` offline to catch invalid fields and references. Unsupported keys can disappear during validation. Check that the intended fields survive in the diff.
+- **Preview.** Run `npx @saleor/configurator diff` and review the target, changed fields and unexpected creations. Use `npx @saleor/configurator deploy --plan` to inspect deployment stages without writing. Remote-only entities can appear in the diff. Deploy creates and updates entities and leaves remote-only entities in place.
+- **Apply an approved change.** Run `npx @saleor/configurator deploy` against the same target and file. Non-interactive runs can skip prompts. Run `diff` again to verify the intended changes took effect. After partial failure, earlier writes can remain. Inspect the report and compare again before retrying.
 
-## Rule Categories by Priority
+For a partial deployment, keep the same `--config` and `--include` or `--exclude` selection across diff, plan, deploy and verification. Include dependencies or confirm they already exist on the target store.
 
-| Priority | Category        | Impact   | Prefix      |
-| -------- | --------------- | -------- | ----------- |
-| 1        | Config Schema   | CRITICAL | `config-`   |
-| 2        | Entity Identity | CRITICAL | `identity-` |
-| 3        | CLI Workflow    | HIGH     | `cli-`      |
-| 4        | Deployment      | HIGH     | `deploy-`   |
-| 5        | Diff & Sync     | MEDIUM   | `diff-`     |
+## Model a product type
 
-## Quick Reference
+Define shared product and variant attributes under `productAttributes`. Use `inputType` for the definition and an `attribute` object for the assignment. For example, on Saleor 3.23:
 
-### 1. Config Schema (CRITICAL)
-
-- `config-schema` — YAML structure, all top-level keys, entity examples
-
-### 2. Entity Identity (CRITICAL)
-
-- `identity-strategies` — Slug-based vs name-based vs singleton; which entity uses which
-
-### 3. CLI Workflow (HIGH)
-
-- `cli-commands` — All commands, flags, env vars, credential setup, non-interactive mode
-
-### 4. Deployment (HIGH)
-
-- `deploy-pipeline` — Stage order, dependency graph, selective deployment, failure handling
-
-### 5. Diff & Sync (MEDIUM)
-
-- `diff-behavior` — How diff detects changes, what triggers create/update/delete
-
-## How to Use
-
-Read individual rule files for detailed explanations and examples:
-
-```
-rules/config-schema.md
-rules/identity-strategies.md
-rules/cli-commands.md
-rules/deploy-pipeline.md
-rules/diff-behavior.md
+```yaml
+shop:
+  headerText: "Summer collection"
+categories:
+  - name: "Shoes"
+    slug: "shoes"
+productAttributes:
+  - name: "Color"
+    inputType: DROPDOWN
+    values:
+      - name: "Red"
+productTypes:
+  - name: "Running Shoe"
+    isShippingRequired: true
+    variantAttributes:
+      - attribute: "Color"
 ```
 
-## Full Compiled Document
+A product references its `category` by slug (`shoes`) and its `productType` by name (`Running Shoe`). Changing an identifier can create another entity. To rename an existing entity, update it in the Dashboard and introspect into a separate directory to reconcile the file.
 
-For the complete guide with all rules expanded: `AGENTS.md`
+## Detailed guidance
+
+Read the relevant guide maintained with [Configurator](https://github.com/saleor/configurator). Check the installed version's CLI help and schema when they differ from the latest guide.
+
+- [Commands and flags](https://github.com/saleor/configurator/blob/main/skills/configurator-cli/SKILL.md)
+- [Schema and identifiers](https://github.com/saleor/configurator/blob/main/SCHEMA.md)
+- [Deployment workflow](https://github.com/saleor/configurator/blob/main/skills/configurator-workflow/SKILL.md)
+- [Troubleshooting](https://github.com/saleor/configurator/blob/main/skills/configurator-troubleshoot/SKILL.md)
