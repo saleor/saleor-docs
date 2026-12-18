@@ -35,15 +35,13 @@ if (process.env.BLUME_SERVER !== "0") {
   );
 }
 const skills = await readJson(`${out}/.well-known/agent-skills/index.json`);
-for (const name of [
-  "saleor-app",
-  "saleor-storefront",
-  "saleor-core",
-  "saleor-configurator",
-  "storefront-builder",
-]) {
-  const skill = skills.skills.find((skill) => skill.name === name);
-  assert(skill, `Missing published skill: ${name}`);
+assert.deepEqual(
+  skills.skills.map(({ name }) => name).sort(),
+  ["saleor-app", "saleor-configurator", "saleor-storefront"],
+  "Discovery must list only the three integration skills",
+);
+for (const skill of skills.skills) {
+  const { name } = skill;
   assert.equal(
     await readFile(`${out}/.well-known/agent-skills/${name}.txt`, "utf8"),
     await readFile(`skills/${name}/SKILL.md`, "utf8"),

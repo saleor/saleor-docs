@@ -3,7 +3,7 @@
 ## FileAPL (Development)
 
 ```typescript
-import { FileAPL } from "@saleor/app-sdk/APL";
+import { FileAPL } from "@saleor/app-sdk/APL/file";
 const apl = new FileAPL();
 ```
 
@@ -12,7 +12,7 @@ Stores in `.saleor-app-auth.json`. Single-tenant. Overwrites on each `set()`.
 ## EnvAPL (Single-Tenant Static)
 
 ```typescript
-import { EnvAPL } from "@saleor/app-sdk/APL";
+import { EnvAPL } from "@saleor/app-sdk/APL/env";
 const apl = new EnvAPL({
   env: {
     appId: process.env.SALEOR_APP_ID,
@@ -22,22 +22,22 @@ const apl = new EnvAPL({
 });
 ```
 
-Read-only from env vars. `set()` logs to console (for initial setup). No external storage.
+Supply validated environment values. Keep `printAuthDataOnRegister` disabled to avoid logging credentials.
 
 ## UpstashAPL (Serverless)
 
 ```typescript
-import { UpstashAPL } from "@saleor/app-sdk/APL";
+import { UpstashAPL } from "@saleor/app-sdk/APL/upstash";
 const apl = new UpstashAPL();
 // Reads: UPSTASH_URL, UPSTASH_TOKEN from env
 ```
 
-Key format: `base64url(saleorApiUrl)`. Multi-tenant. `getAll()` returns empty (Redis limitation).
+Supports multiple installations. Look up a tenant by its Saleor API URL. Calling `getAll()` throws in SDK 1.19.0.
 
 ## RedisAPL (Self-Hosted)
 
 ```typescript
-import { RedisAPL } from "@saleor/app-sdk/APL";
+import { RedisAPL } from "@saleor/app-sdk/APL/redis";
 const apl = new RedisAPL({ client: redisClient });
 ```
 
@@ -53,20 +53,13 @@ const apl = new VercelKvApl();
 
 Requires `@vercel/kv` peer dependency.
 
-## SaleorCloudAPL (Saleor Cloud)
-
-```typescript
-import { SaleorCloudAPL } from "@saleor/app-sdk/APL";
-const apl = new SaleorCloudAPL({ token: process.env.SALEOR_CLOUD_TOKEN });
-```
-
-REST API to Saleor Cloud management. Optional in-memory cache. Pagination support.
-
 ## Custom APL
 
 Implement the `APL` interface:
 
 ```typescript
+import type { APL } from "@saleor/app-sdk/APL";
+
 const customApl: APL = {
   get: async (saleorApiUrl) => db.findOne({ saleorApiUrl }),
   set: async (authData) => db.upsert(authData.saleorApiUrl, authData),
@@ -85,4 +78,3 @@ const customApl: APL = {
 | Single-tenant, env-only deploy | EnvAPL                    |
 | Vercel + serverless            | UpstashAPL or VercelKvApl |
 | Self-hosted, multi-tenant      | RedisAPL                  |
-| Saleor Cloud marketplace       | SaleorCloudAPL            |

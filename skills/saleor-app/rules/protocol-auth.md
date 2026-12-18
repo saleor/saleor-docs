@@ -34,7 +34,6 @@ interface AuthData {
   token: string; // App token for GraphQL API
   saleorApiUrl: string; // GraphQL endpoint (used as tenant key)
   appId: string; // App ID (changes on reinstall)
-  domain: string; // Saleor domain
   jwks?: string; // Cached JWKS for signature verification
 }
 ```
@@ -58,21 +57,21 @@ interface APL {
 
 ### Implementations
 
-| APL              | Use Case               | Storage                      |
-| ---------------- | ---------------------- | ---------------------------- |
-| `FileAPL`        | Dev only               | `.saleor-app-auth.json` file |
-| `EnvAPL`         | Single-tenant          | Environment variables        |
-| `UpstashAPL`     | Serverless production  | Upstash Redis                |
-| `RedisAPL`       | Self-hosted production | Redis                        |
-| `VercelKvApl`    | Vercel deployments     | Vercel KV                    |
-| `SaleorCloudAPL` | Saleor Cloud apps      | Saleor Cloud API             |
+| APL           | Use Case               | Storage                      |
+| ------------- | ---------------------- | ---------------------------- |
+| `FileAPL`     | Dev only               | `.saleor-app-auth.json` file |
+| `EnvAPL`      | Single-tenant          | Environment variables        |
+| `UpstashAPL`  | Serverless production  | Upstash Redis                |
+| `RedisAPL`    | Self-hosted production | Redis                        |
+| `VercelKvApl` | Vercel deployments     | Vercel KV                    |
 
-See `references/apl-implementations.md` for setup details.
+See [APL implementations](../references/apl-implementations.md) for setup details.
 
 ### Selection Pattern
 
 ```typescript
-import { FileAPL, UpstashAPL } from "@saleor/app-sdk/APL";
+import { FileAPL } from "@saleor/app-sdk/APL/file";
+import { UpstashAPL } from "@saleor/app-sdk/APL/upstash";
 
 const apl =
   process.env.NODE_ENV === "production"
@@ -104,7 +103,7 @@ export default createAppRegisterHandler({
 2. Read `saleor-api-url` and `saleor-domain` headers
 3. Call `{ app { id } }` with `Authorization: Bearer <auth_token>` against `saleorApiUrl`
 4. Fetch JWKS from `{origin}/.well-known/jwks.json`
-5. Store `{ token, saleorApiUrl, appId, domain, jwks }` in your database
+5. Store `{ token, saleorApiUrl, appId, jwks }` in your database
 6. Return `{ "success": true }`
 
 ---

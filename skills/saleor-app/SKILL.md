@@ -15,6 +15,8 @@ metadata:
 Guide for building apps that extend Saleor via webhooks and the GraphQL API.
 Framework-agnostic protocol documentation with Next.js examples using `@saleor/app-sdk`.
 
+Check the installed SDK version and its exports before copying examples. The Next.js examples use the Pages Router. For App Router routes, use the SDK’s `@saleor/app-sdk/handlers/next-app-router` exports. Find the current guides in [llms.txt](https://docs.saleor.io/llms.txt) and append `.md` to read a page as Markdown.
+
 ## When to Apply
 
 - Defining an app manifest or registering webhooks

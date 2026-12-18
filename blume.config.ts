@@ -73,6 +73,7 @@ export default defineConfig({
   agents: {
     markdownComponents,
     skills: "./skills",
+    skillMd: false,
     mcp: {
       enabled: process.env.BLUME_SERVER !== "0",
       ...documentationMcp,
@@ -81,7 +82,7 @@ export default defineConfig({
     },
     llmsTxt: {
       details:
-        "Saleor is a GraphQL commerce platform. Start with the quickstarts for setup, then use the guides for workflows and the API reference for exact operations and permissions. The downloadable SDL identifies the documented schema version. This site publishes implementation skills for apps, storefronts, core, and store configuration; use the Agent skills section below to discover them.",
+        "Saleor is a GraphQL commerce platform. Start with the quickstarts for setup, then use the guides for workflows and the API reference for exact operations and permissions. The downloadable SDL identifies the documented schema version. This site publishes implementation skills for apps, storefronts, and store configuration; use the Agent skills section below to discover them.",
     },
   },
   // Server output enables MCP and Markdown content negotiation by default.

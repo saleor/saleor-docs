@@ -119,7 +119,7 @@ Other frameworks: read raw body before any middleware processes it.
 ```typescript
 // src/saleor-app.ts
 import { SaleorApp } from "@saleor/app-sdk/saleor-app";
-import { FileAPL } from "@saleor/app-sdk/APL";
+import { FileAPL } from "@saleor/app-sdk/APL/file";
 
 export const saleorApp = new SaleorApp({
   apl: new FileAPL(), // dev only
