@@ -1,79 +1,21 @@
 ---
 name: saleor-storefront
-description: >
-  Saleor e-commerce API patterns for building storefronts. Use when working with
-  Saleor's GraphQL API, products, variants, checkout, channels, permissions, or
-  debugging API behavior. Framework-agnostic — applies to any Saleor storefront.
+description: Build or debug a Saleor storefront. Use for GraphQL setup, catalog pages, channel pricing, variant selection, stock and shipping, carts, guest checkout, and payments.
 license: MIT
-metadata:
-  author: saleor
-  version: "1.0.0"
 ---
 
-# Saleor Storefront
+# Build a Saleor storefront
 
-Universal guide for building storefronts on the Saleor e-commerce platform. Covers
-the Saleor GraphQL API data model, permission system, checkout lifecycle, channel
-architecture, and product/variant patterns. Framework-agnostic — these rules apply
-whether you're using Next.js, Remix, Nuxt, or a custom setup.
+Inspect the project's routing, package manager, GraphQL client, generated types, locale handling and components. Reuse its conventions. Resolve the API URL and channel slug from existing configuration before asking for missing values.
 
-## When to Apply
+Read the guide for the requested task.
 
-Reference these guidelines when:
+- [Connect a storefront and build catalog pages](rules/catalog.md) covers queries, pagination, prices, media and variant selection.
+- [Diagnose availability](rules/channels-purchasability.md) covers products missing from a channel, stock, shipping and stock webhooks.
+- [Implement cart and checkout](rules/checkout-lifecycle.md) covers guest and signed-in shoppers, delivery, payment and recovery.
 
-- Querying Saleor's GraphQL API for products, categories, or collections
-- Building product detail pages with variant selection
-- Implementing checkout and payment flows
-- Working with multi-channel and multi-currency setups
-- Debugging "product not purchasable" or permission errors
-- Working with Saleor 3.23+ stock availability modes (`useLegacyShippingZoneStockAvailability`)
-- Investigating Saleor API behavior via source code
+## API access
 
-## Rule Categories
+Use anonymous requests for public catalog data. Use a customer JWT for `me`, saved addresses and order history. Keep customer sessions separate from public caches. Use an app token only for a server-side operation that needs it. Never send that token to a browser or use it to populate a shared storefront cache.
 
-| Priority | Category | Impact   | Prefix      |
-| -------- | -------- | -------- | ----------- |
-| 1        | API      | CRITICAL | `api-`      |
-| 2        | Products | HIGH     | `products-` |
-| 3        | Checkout | HIGH     | `checkout-` |
-| 4        | Channels | MEDIUM   | `channels-` |
-
-## Quick Reference
-
-### 1. API (CRITICAL)
-
-- `api-data-model` — Nullable fields, pricing structure, automatic storefront filtering
-- `api-permissions` — Token types, permission errors, two-tier query pattern
-- `api-graphql-patterns` — Channel-scoped queries, variant attributes, filtering, codegen
-- `api-investigation` — How to investigate Saleor API behavior via types and source
-
-### 2. Products (HIGH)
-
-- `products-variants` — Variant model, selection vs non-selection attributes, pricing, UX patterns
-
-### 3. Checkout (HIGH)
-
-- `checkout-lifecycle` — Session lifecycle, common errors, debugging payment issues
-
-### 4. Channels (MEDIUM)
-
-- `channels-purchasability` — Stock availability modes (legacy vs direct, 3.23+), purchasability vs shippability, fulfillment triangle, mode-aware checklists, channel-scoped queries, stock webhooks
-
-## How to Use
-
-Read individual rule files for detailed explanations and code examples:
-
-```
-rules/api-data-model.md
-rules/products-variants.md
-```
-
-Each rule file contains:
-
-- Brief explanation of why it matters
-- Code examples (correct and incorrect patterns)
-- Anti-patterns to avoid
-
-## Full Compiled Document
-
-For the complete guide with all rules expanded: `AGENTS.md`
+Validate operations against the target store's schema and regenerate types when documents or the schema change. Check field permissions and deprecations in the [API reference](https://docs.saleor.io/api-reference). Find guides through [llms.txt](https://docs.saleor.io/llms.txt) and append `.md` to a page URL to read Markdown.
