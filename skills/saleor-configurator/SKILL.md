@@ -10,12 +10,16 @@ Use the project's installed `@saleor/configurator` version. When choosing a vers
 
 ## Choose the operation
 
-- **Inspect an existing store.** Run `npx @saleor/configurator introspect` in a clean directory. It writes `config.yml`. Preserve any local edits before running it again.
-- **Edit configuration.** Run `npx @saleor/configurator schema` and check keys against that version's schema. Unsupported keys can disappear during validation. Check that the intended fields survive in the diff.
-- **Preview.** Run `npx @saleor/configurator diff` and review the target, changed fields and unexpected creations. Remote-only entities can appear in the diff. Deploy creates and updates entities and leaves remote-only entities in place.
-- **Apply an approved change.** Run `npx @saleor/configurator deploy` against the same target and file. Non-interactive runs can skip prompts. Run `diff` again to verify the intended changes took effect. After partial failure, inspect the report and compare again before retrying.
+- **Inspect an existing store.** Run `npx @saleor/configurator introspect --config snapshot.yml` with an unused filename to preserve local edits to `config.yml`. Compare the snapshot with the managed file. Exclude integration-owned metadata keys before copying changes back.
+- **Edit configuration.** Run `npx @saleor/configurator schema` and check keys against that version's schema. Run `npx @saleor/configurator validate` offline to catch invalid fields and references. Unsupported keys can disappear during validation. Check that the intended fields survive in the diff.
+- **Preview.** Run `npx @saleor/configurator diff` and review the target, changed fields and unexpected creations. Use `npx @saleor/configurator deploy --plan` to inspect deployment stages without writing. Remote-only entities can appear in the diff. Deploy creates and updates entities and leaves remote-only entities in place.
+- **Apply an approved change.** Run `npx @saleor/configurator deploy` against the same target and file. Non-interactive runs can skip prompts. Run `diff` again to verify the intended changes took effect. After partial failure, earlier writes can remain. Inspect the report and compare again before retrying.
 
-For example, to set the shop header and create a category on Saleor 3.23, merge these fields into the existing configuration.
+For a partial deployment, keep the same `--config` and `--include` or `--exclude` selection across diff, plan, deploy and verification. Include dependencies or confirm they already exist on the target store.
+
+## Model a product type
+
+Define shared product and variant attributes under `productAttributes`. Use `inputType` for the definition and an `attribute` object for the assignment. For example, on Saleor 3.23:
 
 ```yaml
 shop:
@@ -23,15 +27,25 @@ shop:
 categories:
   - name: "Shoes"
     slug: "shoes"
+productAttributes:
+  - name: "Color"
+    inputType: DROPDOWN
+    values:
+      - name: "Red"
+productTypes:
+  - name: "Running Shoe"
+    isShippingRequired: true
+    variantAttributes:
+      - attribute: "Color"
 ```
 
-A product references its `category` by slug (`shoes`) and its `productType` by name. Changing an identifier can create another entity. To rename an existing entity, update it in the Dashboard and introspect into a separate directory to reconcile the file.
+A product references its `category` by slug (`shoes`) and its `productType` by name (`Running Shoe`). Changing an identifier can create another entity. To rename an existing entity, update it in the Dashboard and introspect into a separate directory to reconcile the file.
 
 ## Detailed guidance
 
 Read the relevant guide maintained with [Configurator](https://github.com/saleor/configurator). Check the installed version's CLI help and schema when they differ from the latest guide.
 
 - [Commands and flags](https://github.com/saleor/configurator/blob/main/skills/configurator-cli/SKILL.md)
-- [Schema and identifiers](https://github.com/saleor/configurator/blob/main/skills/configurator-schema/SKILL.md)
+- [Schema and identifiers](https://github.com/saleor/configurator/blob/main/SCHEMA.md)
 - [Deployment workflow](https://github.com/saleor/configurator/blob/main/skills/configurator-workflow/SKILL.md)
 - [Troubleshooting](https://github.com/saleor/configurator/blob/main/skills/configurator-troubleshoot/SKILL.md)
