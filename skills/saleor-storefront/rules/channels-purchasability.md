@@ -21,7 +21,7 @@ query StockAvailabilityMode {
 }
 ```
 
-- **Legacy mode (`true`)** applies to existing stores upgraded to 3.23 by default. Check that a warehouse with stock belongs to the channel and a shipping zone covering the destination in that channel. Pass the destination address when checking stock.
+- **Legacy mode (`true`)** applies to existing stores upgraded to 3.23 by default. Check that a warehouse with stock belongs to the channel and a shipping zone covering the destination in that channel. Check stock for the actual destination. Keep destination-dependent results out of shared caches across addresses.
 - **Direct mode (`false`)** is the default for new installations. The warehouse-channel link determines stock availability independently of the destination. A shopper can add an item and still have no shipping method for their address.
 
 For shippable orders, check the destination, zone, warehouse, channel, shipping method limits and external shipping apps. Show an actionable delivery message when the checkout has no eligible method. Keep that state separate from sold-out messaging.

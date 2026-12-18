@@ -16,6 +16,6 @@ Read the guide for the requested task.
 
 ## API access
 
-Use anonymous requests for public catalog data. Keep customer sessions separate from public caches. Use an app token only for a server-side operation that needs it. Never send that token to a browser or use it to populate a shared storefront cache.
+Use anonymous requests for public catalog data. Use a customer JWT for `me`, saved addresses and order history. Keep customer sessions separate from public caches. Use an app token only for a server-side operation that needs it. Never send that token to a browser or use it to populate a shared storefront cache.
 
 Validate operations against the target store's schema and regenerate types when documents or the schema change. Check field permissions and deprecations in the [API reference](https://docs.saleor.io/api-reference). Find guides through [llms.txt](https://docs.saleor.io/llms.txt) and append `.md` to a page URL to read Markdown.
