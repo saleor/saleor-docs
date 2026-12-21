@@ -1,0 +1,95 @@
+---
+title: Square Terminal App Architecture
+slug: developer/app-store/apps/square-terminal/architecture
+sidebar:
+  label: Architecture
+  order: 2
+seo:
+  title: Square Terminal App Architecture
+  description: Learn how the POS, Saleor, and Square Terminal coordinate a payment and recover an interrupted attempt.
+lastModified: "2026-12-22"
+---
+
+Your POS backend calls the [Saleor Transactions API](/developer/payments/transactions). The Square Terminal App handles communication with Square, including sending the payment to the device and verifying the result.
+
+## From register to terminal
+
+When a cashier selects a register, your POS backend checks their access and looks up the Square location and device assigned to that register. It sends those IDs to Saleor with the payment request.
+
+```mermaid
+sequenceDiagram
+    participant POS as POS backend
+    participant Saleor
+    participant App as Terminal app
+    participant Square as Square API
+    POS->>Saleor: transactionInitialize
+    Saleor->>App: Checkout, caller and device
+    App->>Square: Create or reuse the order
+    App->>Square: Send checkout to device
+    Square-->>App: Terminal checkout ID
+    App-->>Saleor: CHARGE_ACTION_REQUIRED
+    Saleor-->>POS: Transaction ID and status
+```
+
+Saleor identifies the calling POS app and supplies the checkout lines, shipping, taxes, and total. The Terminal app checks the POS app and channel permissions, then creates or reuses an itemized Square Order for the checkout.
+
+Square calls the request to collect payment on the device a **Terminal checkout**. A customer can still cancel at this point. Sending the request to the device leaves the Saleor checkout unpaid.
+
+## Payment confirmation
+
+Square sends a webhook when the Terminal checkout changes. The POS can also request a status check through Saleor. Both paths use the same verification process.
+
+```mermaid
+sequenceDiagram
+    participant POS as POS backend
+    participant Saleor
+    participant App as Terminal app
+    participant Square as Square API
+    alt Square sends an update
+        Square->>App: terminal.checkout.updated
+    else POS checks status
+        POS->>Saleor: transactionProcess (STATUS)
+        Saleor->>App: Check the open transaction
+    end
+    App->>Square: Read checkout and payment
+    Square-->>App: Completed payment
+    App->>Saleor: Report verified charge
+    POS->>Saleor: transactionProcess (STATUS)
+    Saleor-->>POS: CHARGE_SUCCESS
+```
+
+The Terminal app reads the checkout and payment from Square, checks the amount, currency, order, location, and device, and reports the verified payment to Saleor. The Square payment ID identifies the charge so repeated notifications count it once.
+
+A successful charge and order creation are separate steps. If the channel automatically completes paid checkouts, use the order Saleor created. Otherwise your POS must call [`checkoutComplete`](/api-reference/checkout/mutations/checkout-complete).
+
+## Recovering an interrupted payment
+
+Closing the POS leaves the payment active on the device. If Saleor has already converted the checkout to an order, verify the charge on that order.
+
+```mermaid
+flowchart TD
+    A{Have the Saleor transaction ID?}
+    A -->|Yes| B[Check transaction status]
+    A -->|No| C{Checkout still open?}
+    C -->|Yes| D[Resend saved request with original amount and key]
+    C -->|No| E[Check the order and its transactions]
+    B --> F{Charge confirmed?}
+    D --> F
+    E --> F
+    F -->|Yes| G[Use or create the order]
+    F -->|Pending| H[Keep checking status]
+    F -->|Unknown or failed| I[Reconcile before another attempt]
+```
+
+| Saved value                 | Use                                                           |
+| --------------------------- | ------------------------------------------------------------- |
+| Original request variables  | Reuse the checkout ID, amount, key, and gateway data.         |
+| Saleor transaction ID       | Check or cancel the payment from the POS app that started it. |
+| Square Terminal checkout ID | Find the payment request sent to the device.                  |
+| Square payment ID           | Match a successful Saleor charge to the payment in Square.    |
+
+A new idempotency key can start another payment for the same checkout. [Recover the original attempt](./pos-integration#recovering-an-interrupted-start) before offering the cashier another payment.
+
+## Next steps
+
+[Configure the Square account, channels, and POS app](./configuration).

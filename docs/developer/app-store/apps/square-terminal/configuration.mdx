@@ -1,0 +1,43 @@
+---
+title: Square Terminal App Configuration
+slug: developer/app-store/apps/square-terminal/configuration
+sidebar:
+  label: Configuration
+  order: 3
+seo:
+  title: Square Terminal App Configuration
+  description: Install Square Terminal in Saleor and configure the Square account, channels, POS app, and register mappings.
+lastModified: "2026-12-22"
+---
+
+Connect the app to your Square account, then choose which Saleor channels and POS apps can start payments.
+
+## Installing the app
+
+The app requires Saleor 3.23.36 or later in the 3.x series.
+
+1. In the Saleor Dashboard, open **Extensions** and [install the app](/developer/extending/apps/installing-apps) using the [Square Terminal manifest](https://saleor-app-payment-square-terminal.vercel.app/api/manifest). The app requests `HANDLE_PAYMENTS` and `MANAGE_CHECKOUTS`.
+2. Open **Square Terminal** in **Extensions**. To configure it, use a staff account with `MANAGE_APPS` and `HANDLE_PAYMENTS`.
+
+## Connecting your Square account
+
+1. In **Square account**, select **Sandbox** for virtual test devices or **Production** for physical terminals.
+2. Enter the access token for the selected environment from the [Square Developer Console](https://developer.squareup.com/apps) and save the settings.
+3. In **Square webhook**, click **Set up webhook** and check that the status shows **Connected**. The subscription delivers `terminal.checkout.created` and `terminal.checkout.updated` events. Use **Update webhook** to repair the subscription.
+
+## Allowing the channel and POS app
+
+1. Create a dedicated [local Saleor app](/developer/extending/apps/installing-apps#creating-the-app) for your POS backend in the same Saleor store. Give it `HANDLE_PAYMENTS` and keep its token in the POS backend's secret store. The staff browser calls your backend using your POS authentication.
+2. In the Terminal app, select the checkout's channel under **Allowed channels**. The checkout currency must match the Square location currency.
+3. Under **POS apps**, enter the POS backend app's Saleor ID in **POS app IDs**. You can find it in that app's Dashboard URL or through the Saleor API. Save the configuration.
+
+The Terminal app checks the calling app's identity as reported by Saleor on each payment request it handles.
+
+## Mapping registers to Square devices
+
+Maintain the mapping in your POS configuration. Map each register to a Saleor channel, Square location ID, and Square Terminal device ID for the environment. Authorize the staff member for that register and resolve both Square IDs on the backend before starting a payment. The Terminal app checks the Square location's active status and currency. With a production Square connection, it also checks that the device is paired to the location.
+
+- **Square Sandbox** uses virtual Terminal checkout device IDs. For the success scenario, use a USD checkout of up to USD 25 and the corresponding test device ID. [Square Terminal checkout test device IDs](https://developer.squareup.com/docs/devtools/sandbox/testing#terminal-checkout-test-device-ids).
+- **Physical Square Terminal devices** require a Square production account and a device paired to the intended location. Square Sandbox runs the simulated Terminal API flow and cannot pair with hardware. [Square Terminal pairing guide](https://developer.squareup.com/docs/terminal-api/integrate-square-terminal).
+
+Continue to the [integration guide](./pos-integration).

@@ -19,6 +19,7 @@ export default defineMeta({
     "smtp",
     "stripe",
     "square",
+    "square-terminal",
     "shipstation",
     "google-merchant-center",
   ],
