@@ -1,0 +1,165 @@
+---
+title: Square Terminal POS Integration
+slug: developer/app-store/apps/square-terminal/pos-integration
+sidebar:
+  label: Integration
+  order: 4
+seo:
+  title: Square Terminal POS Integration
+  description: Start, monitor, recover, and cancel a Square Terminal payment from your POS backend through Saleor.
+lastModified: "2026-12-22"
+---
+
+Call Saleor from your POS backend with the dedicated app token in the `Authorization: Bearer <token>` header. Complete [configuration](./configuration) first, then prepare a fresh Saleor checkout with finalized lines, any required shipping details, and the total to charge.
+
+## Integrating with a coding agent
+
+<AgentPrompt app="square-terminal" />
+
+## Starting a payment
+
+Before calling [`transactionInitialize`](/api-reference/payments/mutations/transaction-initialize), generate an idempotency key and save the request variables in your POS backend. Set `amount` to the full checkout total from `checkout.totalPrice.gross.amount`. The Terminal app rejects a different amount with `AMOUNT_MISMATCH`.
+
+**Send the saved amount on every retry.** If you omit it, Saleor calculates the outstanding balance. After a successful charge, that balance is zero. Reusing the key with a different amount can return `UNIQUE` even though the customer paid.
+
+```graphql
+mutation StartTerminalPayment(
+  $checkoutId: ID!
+  $amount: PositiveDecimal!
+  $idempotencyKey: String!
+  $data: JSON!
+) {
+  transactionInitialize(
+    id: $checkoutId
+    amount: $amount
+    action: CHARGE
+    idempotencyKey: $idempotencyKey
+    paymentGateway: { id: "saleor.app.square.terminal", data: $data }
+  ) {
+    transaction {
+      id
+      pspReference
+    }
+    transactionEvent {
+      type
+      message
+      pspReference
+    }
+    data
+    errors {
+      field
+      code
+      message
+    }
+  }
+}
+```
+
+For a checkout totaling $19.95, use the location and device IDs assigned to the register.
+
+```json
+{
+  "checkoutId": "Q2hlY2tvdXQ6...",
+  "amount": 19.95,
+  "idempotencyKey": "pos-sale-42-attempt-1",
+  "data": {
+    "version": "saleor.app.square.terminal.v1",
+    "locationId": "square-location-id",
+    "deviceId": "square-terminal-device-id",
+    "actor": { "id": "pos-staff-id" },
+    "reference": "pos-sale-42"
+  }
+}
+```
+
+`actor.id` identifies the authenticated POS staff member. `reference` is optional and becomes the Square Order reference. You can also send an optional `associate` object with an `id` and, if available, `squareTeamMemberId` for Square attribution. Saleor supplies the currency, items, shipping, and tax. Extra fields in gateway `data` are rejected.
+
+A new payment normally returns `CHARGE_ACTION_REQUIRED` with `data.status: PENDING`. Save `transaction.id` for status and cancellation. The transaction's `pspReference` is initially the Terminal checkout ID. After a successful charge, it becomes the Square payment ID.
+
+A definitive rejection before payment starts returns `CHARGE_FAILURE`, a `data.code`, and no `data.status`. For example, `CHECKOUT_CHANNEL_NOT_ALLOWED` points to the channel configuration and `POS_APP_NOT_ALLOWED` points to the caller's app ID. Fix the cause before starting a new attempt.
+
+## Recovering an interrupted start
+
+1. If you have the Saleor transaction ID, [check its status](#checking-status) first.
+2. If you have no transaction ID or received `ATTEMPT_NOT_FOUND`, check whether the checkout is still open. If it is, resend `transactionInitialize` from the same POS app with the saved variables. Keep the original amount, key, checkout ID, and gateway data.
+3. If Saleor returns `CHECKOUT_COMPLETION_IN_PROGRESS`, wait for completion. If the checkout ID returns `NOT_FOUND`, look for an order created from that checkout. With `MANAGE_ORDERS`, you can filter [orders](/api-reference/orders/queries/orders) by `where: { checkoutId: { eq: $checkoutId } }`. Otherwise, ask staff to check the order in the Dashboard. Verify the charge against the order's transactions before marking the sale paid.
+4. If you receive `UNIQUE` or cannot confirm the outcome, [reconcile the charge](#reconciling-an-uncertain-charge). An error does not mean the payment failed.
+
+Keep one active attempt per checkout across registers and restarts. Use a new key only after confirming the prior attempt ended without a charge and the checkout is still unpaid.
+
+## Checking status
+
+Use [`transactionProcess`](/api-reference/payments/mutations/transaction-process) with the Saleor transaction ID and the same POS app that started the payment.
+
+```graphql
+mutation ProcessTerminalPayment($id: ID!, $data: JSON!) {
+  transactionProcess(id: $id, data: $data) {
+    transaction {
+      id
+      pspReference
+      chargedAmount {
+        amount
+        currency
+      }
+    }
+    transactionEvent {
+      type
+      message
+      pspReference
+    }
+    data
+    errors {
+      field
+      code
+      message
+    }
+  }
+}
+```
+
+Set `data` to `{ "action": "STATUS" }`. Read `errors`, `transactionEvent.type`, and any response `data`.
+
+| Event                    | Status                                          | POS behavior                                                                                          |
+| ------------------------ | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `CHARGE_ACTION_REQUIRED` | `PENDING`, `IN_PROGRESS`, or `CANCEL_REQUESTED` | The payment is open. Poll while `pollUseful` is true.                                                 |
+| `CHARGE_ACTION_REQUIRED` | `RECONCILIATION_NEEDED`                         | The outcome is unresolved. Stop polling and [reconcile the charge](#reconciling-an-uncertain-charge). |
+| `CHARGE_SUCCESS`         | `COMPLETED`                                     | Square confirmed the charge. Continue your Saleor checkout flow.                                      |
+| `CHARGE_SUCCESS`         | `RECONCILIATION_NEEDED`                         | The customer paid. [Reconcile the charge](#reconciling-an-uncertain-charge) before proceeding.        |
+| `CHARGE_FAILURE`         | `CANCELED`                                      | Square ended the attempt without a charge. A new attempt can use a new key.                           |
+
+Saleor can return a final event with `data: null` after recording the outcome. Read the event even when `data` is absent.
+
+Poll one request at a time after delays of 2, 4, and 8 seconds, then every 10 seconds. Stop on a final event or when `operatorActionRequired` is true. Check `data.code` on rejected requests. A rejected status request or a network error leaves the payment outcome unknown. Closing the POS or losing connectivity leaves the device payment open. Resume with the saved transaction ID.
+
+## Canceling a payment
+
+Call the same mutation with `data` set to `{ "action": "CANCEL" }`. A card payment can complete while the cancellation is in flight.
+
+- If Saleor returns `CHARGE_ACTION_REQUIRED`, keep checking status while the request is pending.
+- If Square confirms cancellation, Saleor returns `CHARGE_FAILURE`. Verify the checkout is unpaid before starting another attempt.
+- If the payment completes first, Saleor returns `CHARGE_SUCCESS`. Use the [refund workflow](#refunding-a-terminal-payment) if the sale should be reversed.
+
+## Refunding a Terminal payment
+
+Issue refunds in Square. The Terminal app doesn't process refund requests from Saleor or automatically sync refunds from Square.
+
+1. Find the completed payment in Square using the Square payment ID from the successful Saleor transaction event.
+2. Issue the refund once. For Square Sandbox payments, use the [Refunds API](https://developer.squareup.com/docs/refunds-api/overview).
+3. After Square confirms the refund, check the original Saleor transaction for an event with the Square refund ID. If the refund is missing, a staff user with `HANDLE_PAYMENTS` can [report a transaction event](/developer/payments/transactions#reporting-actions-for-transactions) with type `REFUND_SUCCESS`, the confirmed amount, and the Square refund ID as `pspReference`.
+
+## Reconciling an uncertain charge
+
+If `operatorActionRequired` is true, or the Square and Saleor records disagree, pause further payment attempts until you verify the outcome.
+
+1. Look up the Saleor transaction and its events. Check the charged amount and any order already created from the checkout.
+2. Look up the Square Terminal checkout and its linked payment. Compare the amount, currency, Square location, and Square Order with the intended sale.
+3. If Square shows a completed payment, keep the original attempt and investigate any missing or inconsistent Saleor record. If the device payment is still open, follow [status and cancellation](#checking-status). Start another attempt only after confirming the earlier attempt ended without a charge.
+
+When reporting a discrepancy, include the channel, UTC timestamp, Saleor checkout and transaction IDs, and any Square checkout, payment, or refund IDs. Include the event type, `data.code`, amount, and currency. Omit tokens, card details, and customer data.
+
+## Testing in the sandbox
+
+1. Use Square's card-success test device ID `9fa747a2-25ff-48ee-b078-04381f7c828f` with a checkout of up to USD 25. Save the request variables, send the request, and simulate losing the response.
+2. With automatic checkout completion off, wait until Saleor records the charge. Resend the saved request with the original amount and key. Confirm that you recover the same transaction and that Square shows one Terminal checkout and one payment.
+3. With automatic completion on, repeat the test on a fresh checkout. After Saleor creates the order, recover the sale from the order's transactions. Verify that the amount and Square payment ID match and that no second payment started.
+4. Use a fresh checkout with Square's offline test device ID `da40d603-c2ea-4a65-8cfd-f42e36dab0c7` to test seller cancellation. Confirm that the POS waits for the final outcome before it enables another payment. [Square Terminal checkout test device IDs](https://developer.squareup.com/docs/devtools/sandbox/testing#terminal-checkout-test-device-ids).

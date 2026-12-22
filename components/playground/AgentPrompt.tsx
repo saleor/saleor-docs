@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { agentPromptFor } from "./agent-prompts.mjs";
 import "./playground.css";
 
 export default function AgentPrompt({ app }: { app: string }) {
-  const { title, prompt } = agentPromptFor(app);
+  const { title, prompt, project = "storefront project" } = agentPromptFor(app);
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const [expanded, setExpanded] = useState(false);
+  const promptId = useId();
   const reset = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(reset.current), []);
 
@@ -14,6 +16,7 @@ export default function AgentPrompt({ app }: { app: string }) {
       await navigator.clipboard.writeText(prompt);
       setStatus("copied");
     } catch {
+      setExpanded(true);
       setStatus("failed");
     }
     reset.current = setTimeout(() => setStatus("idle"), 2500);
@@ -24,7 +27,7 @@ export default function AgentPrompt({ app }: { app: string }) {
       <div className="agent-prompt-head">
         <div>
           <p className="agent-prompt-title">{title}</p>
-          <p>Paste it into your coding agent from your storefront project.</p>
+          <p>Paste it into your coding agent from your {project}.</p>
         </div>
         <button type="button" className="agent-prompt-copy" onClick={copy}>
           <svg
@@ -42,9 +45,36 @@ export default function AgentPrompt({ app }: { app: string }) {
           {status === "copied" ? "Copied" : "Copy prompt"}
         </button>
       </div>
-      <pre tabIndex={0} className="agent-prompt-text">
+      <div
+        id={promptId}
+        tabIndex={expanded ? 0 : undefined}
+        className="agent-prompt-text"
+        data-expanded={expanded}
+      >
         <code>{prompt}</code>
-      </pre>
+      </div>
+      <button
+        type="button"
+        className="agent-prompt-toggle"
+        aria-label={expanded ? "Collapse prompt" : "Expand prompt"}
+        aria-expanded={expanded}
+        aria-controls={promptId}
+        onClick={() => setExpanded(!expanded)}
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m4 6 4 4 4-4" />
+        </svg>
+      </button>
       <p className="agent-prompt-status" role="status">
         {status === "failed" ? "Couldn't copy. Select the prompt above and copy it." : ""}
       </p>
