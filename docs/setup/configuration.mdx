@@ -444,6 +444,46 @@ You likely do not need to increase this value, but if you do need to, then the s
 export EDITOR_JS_LISTS_MAX_DEPTH=20
 ```
 
+## Webhook Configuration
+
+### `WEBHOOKS_AWS_SQS_ENABLE_DEFAULT_CREDENTIALS`
+
+Boolean value, defaults to `False`. Determines whether the default AWS credentials should be used for
+webhooks sent to AWS SQS queues, meaning:
+
+- `~/.aws`
+- `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` environment variables
+- AWS Instance Metadata Service (IMDS)
+
+See the [AWS SQS webhook documentation] for more information.
+
+[AWS SQS webhook documentation]: ../developer/extending/webhooks/asynchronous-events.mdx#aws-sqs
+
+### `GOOGLE_APPLICATION_CREDENTIALS_WEBHOOKS`
+
+Null by default. Path to a service-account JSON key file used exclusively to authenticate
+Google Cloud Pub/Sub webhooks.
+
+Set this variable when using [`gcpubsub://` webhook targets][Google Pub/Sub webhook documentation].
+[Create a service-account JSON key](https://docs.cloud.google.com/iam/docs/keys-create-delete)
+for a dedicated service account and grant it the [Pub/Sub Publisher role (`roles/pubsub.publisher`)](https://docs.cloud.google.com/pubsub/docs/access-control)
+only on the topics that should receive webhook events.
+
+```sh
+GOOGLE_APPLICATION_CREDENTIALS_WEBHOOKS=/etc/google/webhook-credentials.json
+```
+
+Mount the file so it is readable by every Saleor web and worker process that sends webhooks.
+This setting does not affect `GOOGLE_APPLICATION_CREDENTIALS` or credentials used by other
+integrations, such as Google Cloud Storage.
+
+If the configured file is missing or invalid, webhook delivery will fail **without** using the
+[default credentials (ADC)][Application Default Credentials (ADC)].
+
+If this variable is unset or empty, Pub/Sub webhook delivery requires
+[`LEGACY_WEBHOOKS_GCP_PUBSUB_ALLOW_DEFAULT_CREDENTIALS=True`](#legacy_webhooks_gcp_pubsub_allow_default_credentials) (deprecated).
+This is a temporary migration option that allows [Application Default Credentials (ADC)].
+
 ## Currency exchange
 
 Saleor can automatically convert amounts between currencies. To use this feature, you will need an [Open Exchange Rates account](https://openexchangerates.org/).
@@ -463,3 +503,24 @@ When deploying Saleor under a specific domain, such as `api.example.com`, it's e
 Used while generating URLs. Set to `True` if Saleor is deployed behind HTTPS. Defaults to `False`. Replaced by [`PUBLIC_URL`](#public_url).
 
 [Upgrading From 3.22 To 3.23]: /upgrade-guides/core/3-22-to-3-23
+
+### `LEGACY_WEBHOOKS_GCP_PUBSUB_ALLOW_DEFAULT_CREDENTIALS`
+
+Boolean value, defaults to `False`. Determines whether Google's [Application Default Credentials (ADC)]
+can be used for sending webhooks to Pub/Sub topics when [`GOOGLE_APPLICATION_CREDENTIALS_WEBHOOKS`]
+is unset or empty.
+
+If a dedicated credential file is configured but cannot be loaded, webhook delivery fails without
+falling back to ADC, even when this option is enabled.
+
+Recommended value: `False` - instead, use [`GOOGLE_APPLICATION_CREDENTIALS_WEBHOOKS`] to configure
+a service account specifically for sending webhooks.
+
+If enabled, you should migrate to a dedicated credential file and disable this legacy option afterward.
+See [`GOOGLE_APPLICATION_CREDENTIALS_WEBHOOKS`].
+
+See also [Google Pub/Sub webhook documentation] for more information.
+
+[`GOOGLE_APPLICATION_CREDENTIALS_WEBHOOKS`]: #google_application_credentials_webhooks
+[Application Default Credentials (ADC)]: https://docs.cloud.google.com/docs/authentication/provide-credentials-adc
+[Google Pub/Sub webhook documentation]: ../developer/extending/webhooks/asynchronous-events.mdx#google-cloud-pubsub
