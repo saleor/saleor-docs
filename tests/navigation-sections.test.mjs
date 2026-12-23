@@ -122,3 +122,17 @@ test("navigation headings use plain labels without legacy HTML entries", () => {
   };
   Object.values(navigation.sidebars).forEach(inspect);
 });
+
+test("available integrations are in alphabetical order", () => {
+  const { items } = sectionItems(navigation, "/developer/app-store/overview").find(
+    (item) => item.label === "Available integrations",
+  );
+  const labels = items.map((item) => item.label);
+  assert.equal(labels[0], "Overview");
+  assert.equal(labels.at(-1), "Legacy Plugins");
+  const integrations = labels.slice(1, -1);
+  assert.deepEqual(
+    integrations,
+    integrations.toSorted((a, b) => a.localeCompare(b, "en")),
+  );
+});
