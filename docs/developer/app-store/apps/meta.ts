@@ -22,5 +22,6 @@ export default defineMeta({
     "square-terminal",
     "shipstation",
     "google-merchant-center",
+    "aboard",
   ],
 });
