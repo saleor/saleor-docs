@@ -63,7 +63,7 @@ import getRawBody from "raw-body";
 import * as jose from "jose";
 
 const JWKS = jose.createRemoteJWKSet(
-  new URL("https://your-store.saleor.cloud/.well-known/jwks.json")
+  new URL("https://your-store.saleor.cloud/.well-known/jwks.json"),
 );
 
 // In Next.js you need to disable `bodyParser` in order to get raw body string
@@ -82,11 +82,14 @@ export default async function handler(req, res) {
   });
   const [header, _, signature] = jws.split(".");
   try {
-    await jose.flattenedVerify({
-      protected: header,
-      payload: buffer.toString("utf-8"),
-      signature
-    }, JWKS);
+    await jose.flattenedVerify(
+      {
+        protected: header,
+        payload: buffer.toString("utf-8"),
+        signature,
+      },
+      JWKS,
+    );
   } catch (e) {
     // return error
   }
