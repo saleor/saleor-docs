@@ -71,7 +71,10 @@ export function sectionItems(navigation, route) {
     group("Core Concepts", contents(s.concepts)),
     group("API guides", contents(s.graphql)),
     group("Recipes", contents(s.recipes)),
-    group("Developer Tools", [link("Configurator", "/developer/tools/configurator")]),
+    group("Developer Tools", [
+      link("Saleor CLI", "/cli"),
+      link("Configurator", "/developer/tools/configurator"),
+    ]),
     link("Agents", "/developer/ai"),
     group("Community", contents(s.community)),
     link("Troubleshooting", "/troubleshooting"),
