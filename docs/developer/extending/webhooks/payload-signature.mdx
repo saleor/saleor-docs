@@ -15,37 +15,55 @@ Saleor calculates a payload signature and puts the result into `Saleor-Signature
 
 ## Validating signature
 
-To validate signatures in Saleor Apps, use [`withWebhookSignatureVerified`](https://github.com/saleor/saleor-app-sdk/blob/main/src/middleware.ts#L62) middleware provided by [`@saleor/app-sdk`](https://github.com/saleor/saleor-app-sdk)
+To validate signatures in Saleor Apps, use [`SaleorAsyncWebhook` or `SaleorSyncWebhook`](/developer/extending/apps/developing-apps/app-sdk/saleor-webhook) from [`@saleor/app-sdk`](https://github.com/saleor/saleor-app-sdk). They verify the signature before your handler runs.
 
-```js
-import type { Handler } from "retes";
-import { Response } from "retes/response";
-import { toNextHandler } from "retes/adapter";
-import {
-  withSaleorEventMatch,
-  withWebhookSignatureVerified,
-} from "@saleor/app-sdk/middleware";
+```typescript
+// pages/api/webhooks/order-created.ts
+import { SaleorAsyncWebhook } from "@saleor/app-sdk/handlers/next";
 
-const handler: Handler = async (request) => {
-  // ...
+import { saleorApp } from "../../../saleor-app";
 
-  return Response.OK({ success: true });
+// The raw body is needed to verify the signature, so turn off the default body parser
+export const config = {
+  api: {
+    bodyParser: false,
+  },
 };
 
-export default toNextHandler([
-  withSaleorDomainMatch,
-  withWebhookSignatureVerified(),
-  handler,
-]);
+const orderCreatedWebhook = new SaleorAsyncWebhook({
+  name: "Order Created",
+  webhookPath: "api/webhooks/order-created",
+  event: "ORDER_CREATED",
+  apl: saleorApp.apl,
+  query: `
+    subscription {
+      event {
+        ... on OrderCreated {
+          order {
+            id
+          }
+        }
+      }
+    }
+  `,
+});
+
+// This function runs only if the signature is valid
+export default orderCreatedWebhook.createHandler((req, res, ctx) => {
+  // ctx.payload is the webhook payload
+
+  res.status(200).end();
+});
 ```
 
 You can also manually validate the JWS signature in JavaScript with the [`jose` package](https://github.com/panva/jose). Remember that you need to supply it with a raw body string, not a parsed object.
 
 ```js
 import getRawBody from "raw-body";
+import * as jose from "jose";
 
 const JWKS = jose.createRemoteJWKSet(
-  new URL("https://your-store.saleor.cloud/.well-known/jwks.json")
+  new URL("https://your-store.saleor.cloud/.well-known/jwks.json"),
 );
 
 // In Next.js you need to disable `bodyParser` in order to get raw body string
@@ -56,19 +74,22 @@ export const config = {
   },
 };
 
-export default function(req, res) {
+export default async function handler(req, res) {
   const jws = req.headers["saleor-signature"];
-  const buffer = getRawBody(req, {
+  const buffer = await getRawBody(req, {
     length: req.headers["content-length"],
     limit: "1mb",
   });
   const [header, _, signature] = jws.split(".");
   try {
-    await jose.flattenedVerify({
-      protected: header,
-      payload: buffer.toString("utf-8"),
-      signature
-    }, JWKS);
+    await jose.flattenedVerify(
+      {
+        protected: header,
+        payload: buffer.toString("utf-8"),
+        signature,
+      },
+      JWKS,
+    );
   } catch (e) {
     // return error
   }
